@@ -145,12 +145,12 @@ async function run(win) {
   await until(`!!document.getElementById('cmain')`, 5000, 'currency dialog');
   await js(`{const c=document.getElementById('cmain');c.value='INR';c.dispatchEvent(new Event('change'));document.getElementById('dlgok').click()}true`);
   await until(`!document.getElementById('dlg').open`, 8000, 'currency back'); await saved(); await toastOff();
-  // 5: themes: dark mode, a colour theme and a festival theme.
+  // 5: themes: dark mode and two colour themes.
   await js(`document.getElementById('th-col').scrollIntoView({block:'center'});true`); await frame(1200);
   await js(`document.querySelector('#modeseg button[data-m=dark]').click();true`); await wait(900); await frame(1300);
   const pick = async sel => { await js(`{const b=document.querySelector(${JSON.stringify(sel)});b&&b.click()}true`); await wait(800); await frame(1200); };
   await pick('#th-col .th:nth-child(3)');
-  await pick('#th-fest .th:nth-child(1)');
+  await pick('#th-col .th:nth-child(4)');
   await go('dashboard'); await frame(2400);
   await js(`document.querySelector('#modeseg button[data-m=light]').click();true`);
   await pick('#th-col .th:nth-child(1)');

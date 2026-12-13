@@ -43,31 +43,17 @@ const THEMES=[
  {id:'ocean',name:'Ocean',a:'#2f6fdb',b:'#d9772b',s:'#12305c'},
  {id:'forest',name:'Forest',a:'#2e8540',b:'#7058d0',s:'#173d22'},
  {id:'plum',name:'Plum',a:'#8a4fc4',b:'#c8701a',s:'#34204a'},
- {id:'graphite',name:'Graphite',a:'#3d73a8',b:'#e0553e',s:'#23282e'},
- {id:'diwali',name:'Diwali',a:'#d97706',b:'#b8327a',s:'#3b1238',fest:1,greet:'Happy Diwali',motif:'m-diya'},
- {id:'christmas',name:'Christmas',a:'#1f6fb8',b:'#c43b3b',s:'#0f3d2a',fest:1,greet:'Merry Christmas',motif:'m-star'},
- {id:'newyear',name:'New Year',a:'#3b6fe0',b:'#a8820c',s:'#101a3a',fest:1,greet:'Happy New Year',motif:'m-spark'},
- {id:'pongal',name:'Pongal',a:'#b87500',b:'#7a3fa8',s:'#4a2a08',fest:1,greet:'Happy Pongal',motif:'m-pot'},
- {id:'holi',name:'Holi',a:'#1b8fd6',b:'#d6338a',s:'#2a1450',fest:1,greet:'Happy Holi',motif:'m-holi'},
- {id:'eid',name:'Eid',a:'#0f8a6b',b:'#ad7a12',s:'#0b3a33',fest:1,greet:'Eid Mubarak',motif:'m-moon'},
- {id:'onam',name:'Onam',a:'#a87a08',b:'#2f6fb8',s:'#1f3b14',fest:1,greet:'Happy Onam',motif:'m-pookalam'}
+ {id:'graphite',name:'Graphite',a:'#3d73a8',b:'#e0553e',s:'#23282e'}
 ];
-// [theme, from MM-DD, to MM-DD, only in year]
-const SEASONS=[['newyear','12-28','01-06'],['christmas','12-15','12-27'],['pongal','01-12','01-17'],['eid','03-08','03-12',2027],['holi','03-19','03-24',2027],['onam','09-03','09-14',2027],['diwali','10-25','11-01',2027]];
-function seasonFor(d){const md=String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');for(const [id,f,t,y] of SEASONS){if(y&&d.getFullYear()!==y)continue;if(f<=t?(md>=f&&md<=t):(md>=f||md<=t))return id}return null}
-function nextSeason(d){for(let i=1;i<400;i++){const x=new Date(d.getFullYear(),d.getMonth(),d.getDate()+i);const s=seasonFor(x);if(s)return {id:s,date:x}}return null}
+const themeOK=id=>THEMES.some(t=>t.id===id);
 const UIK='ft.ui.v1';
-let ui=(()=>{try{return {mode:'system',theme:'teal',auto:true,...JSON.parse(localStorage.getItem(UIK)||'{}')}}catch{return {mode:'system',theme:'teal',auto:true}}})();
-const saveUI=()=>{try{localStorage.setItem(UIK,JSON.stringify({mode:ui.mode,theme:ui.theme,auto:ui.auto}))}catch{}};
-const themeNow=()=>THEMES.find(t=>t.id===((ui.auto&&seasonFor(today()))||ui.theme))||THEMES[0];
+let ui=(()=>{let u;try{u={mode:'system',theme:'teal',...JSON.parse(localStorage.getItem(UIK)||'{}')}}catch{u={mode:'system',theme:'teal'}}delete u.auto;if(!themeOK(u.theme))u.theme='teal';return u})();
+const saveUI=()=>{try{localStorage.setItem(UIK,JSON.stringify({mode:ui.mode,theme:ui.theme}))}catch{}};
+const themeNow=()=>THEMES.find(t=>t.id===ui.theme)||THEMES[0];
 function applyTheme(){
  const t=themeNow(),r=document.documentElement;
  r.dataset.ft=t.id;r.dataset.mode=ui.mode;
  const m=document.querySelector('meta[name=theme-color]');if(m)m.content=t.s;
- $$('.fest').forEach(el=>el.innerHTML=t.motif?`<svg aria-hidden="true"><use href="#${t.motif}"/></svg>`:'');
- $$('.fest-big').forEach(el=>el.innerHTML=t.motif?`<svg aria-hidden="true" width="46" height="46"><use href="#${t.motif}"/></svg>`:'');
- $$('.greet').forEach(el=>el.textContent=t.greet||'');
- $$('.greet-or').forEach(el=>{if(!el.dataset.d)el.dataset.d=el.textContent;el.textContent=t.greet||el.dataset.d});
  $$('.amode button,#modeseg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===ui.mode));
  if(view==='preferences'&&sess)renderThemes();
 }
@@ -234,14 +220,14 @@ function ask({title,body,input,ok='OK',cancel='Cancel',danger,confirmText}){
 }
 
 /* =========== session =========== */
-const defSettings=()=>({veil:true,mask:false,mode:ui.mode,theme:ui.theme,auto:ui.auto});
+const defSettings=()=>({veil:true,mask:false,mode:ui.mode,theme:ui.theme});
 async function saveVault(){if(!sess)return;await nat(NATIVE.updateProfile(sess.p.id,{settings:sess.vault.settings,imports:sess.vault.imports}))}
 let svT=null;
-function saveSettings(){if(!sess)return;Object.assign(sess.vault.settings,{mode:ui.mode,theme:ui.theme,auto:ui.auto});clearTimeout(svT);svT=setTimeout(()=>saveVault().catch(e=>toast("Settings didn't save. "+connMsg(e))),500)}
+function saveSettings(){if(!sess)return;Object.assign(sess.vault.settings,{mode:ui.mode,theme:ui.theme});delete sess.vault.settings.auto;clearTimeout(svT);svT=setTimeout(()=>saveVault().catch(e=>toast("Settings didn't save. "+connMsg(e))),500)}
 function startSession(p){
  const vault={settings:{...defSettings(),...(p.settings||{})},imports:Array.isArray(p.imports)?p.imports:[]};
  sess={p,vault,start:Date.now()};
- const st=vault.settings;ui.mode=st.mode||ui.mode;ui.theme=st.theme||ui.theme;ui.auto=st.auto!==false;saveUI();applyTheme();
+ const st=vault.settings;ui.mode=st.mode||ui.mode;ui.theme=themeOK(st.theme)?st.theme:(st.theme?'teal':ui.theme);saveUI();applyTheme();
  enterApp();
 }
 function enterApp(){
@@ -1007,15 +993,10 @@ $('#rv-go').onclick=async()=>{
 /* =========== settings =========== */
 function swSet(id,on){$(id).setAttribute('aria-checked',!!on)}
 function renderThemes(){
- const cur=ui.theme,card=t=>`<button type="button" class="th" data-t="${t.id}" aria-pressed="${t.id===cur}"><div class="sw2"><i style="background:${t.s}"></i><em><u style="height:60%;background:${t.a}"></u><u style="height:95%;background:${t.b}"></u><u style="height:75%;background:${t.a}"></u></em>${t.motif?`<svg><use href="#${t.motif}"/></svg>`:''}</div><span>${esc(t.name)}</span></button>`;
- $('#th-col').innerHTML=THEMES.filter(t=>!t.fest).map(card).join('');
- $('#th-fest').innerHTML=THEMES.filter(t=>t.fest).map(card).join('');
- swSet('#s-auto',ui.auto);
- const now=seasonFor(today()),nx=nextSeason(today());
- $('#autonote').textContent=now&&ui.auto?`The ${THEMES.find(t=>t.id===now).name} theme is on for the festival. Your own choice comes back afterwards.`:nx?`Next: the ${THEMES.find(t=>t.id===nx.id).name} theme from ${nx.date.getDate()} ${MONL[nx.date.getMonth()]}.`:'Switches to a festival theme during the festival.';
- $$('.th').forEach(b=>b.onclick=()=>{ui.theme=b.dataset.t;if(THEMES.find(t=>t.id===ui.theme).fest)ui.auto=false;saveUI();applyTheme();renderThemes();saveSettings()});
+ const cur=ui.theme,card=t=>`<button type="button" class="th" data-t="${t.id}" aria-pressed="${t.id===cur}"><div class="sw2"><i style="background:${t.s}"></i><em><u style="height:60%;background:${t.a}"></u><u style="height:95%;background:${t.b}"></u><u style="height:75%;background:${t.a}"></u></em></div><span>${esc(t.name)}</span></button>`;
+ $('#th-col').innerHTML=THEMES.map(card).join('');
+ $$('.th').forEach(b=>b.onclick=()=>{ui.theme=b.dataset.t;saveUI();applyTheme();renderThemes();saveSettings()});
 }
-$('#s-auto').onclick=()=>{ui.auto=!ui.auto;if(ui.auto&&THEMES.find(t=>t.id===ui.theme).fest)ui.theme='teal';saveUI();applyTheme();renderThemes();saveSettings()};
 function renderSettings(){
  if(!sess)return;const st=sess.vault.settings;
  renderThemes();

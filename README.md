@@ -31,7 +31,7 @@ A Windows desktop app for tracking spending, income, investments, credit cards a
 - **Excel copy:** the app keeps an up-to-date `.xlsx` copy of your tracker in a folder you choose, for example a Google Drive or OneDrive folder. It follows the tracker layout: a **Dashboard** with a month picker, tiles and four charts, a **Monthly summary**, the **Spending**, **Income**, **Credit card**, **Investments**, **Accounts** and **Categories** tabs, and **How to use**. Totals are live Excel formulas, so they update when you add rows in Excel, and every log has a currency column.
 - **Excel import:** bring an existing Excel or CSV log into your tracker from Settings. Each tab can go to Spending, Income or Investments, and duplicates are left out. A file in the tracker layout (like the Excel copy, or the earlier Google Sheet downloaded as Excel) also brings in its bank accounts, transfers, card details, card bill payments, monthly limits, exchange rates and main currency; you choose **Bring in** or **Leave out** for each.
 - **Several trackers:** separate trackers on one computer (for example Personal and Business), each with its own entries.
-- **Looks:** light and dark mode, colour themes and festival themes, and an animated logo on start.
+- **Looks:** light and dark mode, five colour themes, and an animated logo on start.
 - **Delete your data:** from Settings, delete your statement history, one tracker, or everything the app keeps.
 
 | Setup | Recovery key | Transactions |
@@ -67,13 +67,23 @@ A Windows desktop app for tracking spending, income, investments, credit cards a
 
 ## Install
 
-1. Download `Finance Tracker Setup 1.2.0.exe` (or the `.zip` that holds it) from the [Releases](../../releases) page.
+1. Download `Finance Tracker Setup 1.3.0.exe` (or the `.zip` that holds it) from the [Releases](../../releases) page.
 2. Double-click it. If Windows shows **Windows protected your PC**, choose **More info**, then **Run anyway** (see [why](#windows-smartscreen-and-antivirus)).
-3. Click through the installer. It installs for your Windows account only, needs no administrator rights, and adds Start menu and desktop shortcuts.
+3. Click through the installer. It installs for your Windows account only, needs no administrator rights, and adds a desktop shortcut and a **Finance Tracker** folder in the Start menu with the app and **Uninstall Finance Tracker**.
+
+To update, run the newer installer; your data is kept. Close Finance Tracker first, or the installer asks you to.
 
 If your browser saves the download with a `.bin` ending, download the `.zip` instead and take the installer out of it.
 
-To uninstall, use **Settings > Apps > Installed apps > Finance Tracker > Uninstall**. The uninstaller asks whether to also delete your Finance Tracker data from this computer; the answer is No unless you choose Yes. A backup or Excel copy in the folder you chose is never touched.
+## Uninstall
+
+1. Close Finance Tracker.
+2. Open **Start > Finance Tracker > Uninstall Finance Tracker**, or **Settings > Apps > Installed apps**, then the **...** next to **Finance Tracker**, then **Uninstall**.
+3. The uninstaller removes the app and its shortcuts, then asks whether to also delete your data from this computer:
+   - **No** (the default): your encrypted accounts stay in `%APPDATA%\Finance Tracker`. If you install Finance Tracker again on this Windows account, they open as before.
+   - **Yes**: your accounts and entries on this computer are deleted for good. The only way to get them back is a backup file from your backup folder together with your recovery key, so check you have both before you choose Yes.
+
+Your backup folder and Excel copy are never touched. A silent uninstall (`"Uninstall Finance Tracker.exe" /S`) always keeps your data.
 
 ## First start
 
