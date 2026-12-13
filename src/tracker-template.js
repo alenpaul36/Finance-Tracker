@@ -1,5 +1,5 @@
 'use strict';
-// The blank tracker that Finance Tracker creates in the user's Google Drive on first sign-in.
+// The blank tracker: tabs, headings, category lists and the formulas the app's figures follow.
 // It holds no personal data: only headers, category lists and formulas.
 
 const TEAL = { red: 0.04, green: 0.29, blue: 0.27 };

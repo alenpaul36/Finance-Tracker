@@ -123,6 +123,7 @@ main{padding:22px 30px 40px;max-width:1340px;width:100%}
 .panel h3{font-size:14px;font-weight:650;margin:18px 0 8px}
 .panel .sub{font-size:13px;color:var(--ink3);margin:0 0 14px}
 .ph{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+.ph>.btn{margin-left:auto;min-height:36px;padding:0 12px;font-size:13.5px;align-self:center}
 .ph a,.ph .lk{margin-left:auto;font-size:13px;font-weight:500;text-decoration:none}
 .brow{display:grid;grid-template-columns:minmax(0,10.5em) minmax(0,1fr) 8.5em;gap:12px;align-items:center;padding:7px 0}
 .brow .nm{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -366,6 +367,20 @@ dialog.wide{width:min(94vw,620px)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 @media (max-width:600px){.stk thead{display:none}.stk tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line2)}.stk td{display:flow-root;border:0;padding:2px 0;padding-inline-start:7.5em;text-align:start!important}.stk td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;color:var(--ink3);font-size:12.5px}.stk td:empty{display:none}}
+.rkey{font:600 18px/1.6 ui-monospace,'Cascadia Mono',Consolas,monospace;letter-spacing:.04em;padding:14px 16px;border:1px dashed color-mix(in oklab,var(--teal) 45%,var(--line));border-radius:12px;background:color-mix(in oklab,var(--teal) 6%,var(--panel));text-align:center;word-break:normal;overflow-wrap:normal;user-select:all}
+.check{display:flex;gap:10px;align-items:center;margin:14px 0 4px;font-weight:550;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--teal)}
+.mono{font-family:ui-monospace,'Cascadia Mono',Consolas,monospace;letter-spacing:.03em}
+.del{border:0;background:none;color:var(--ink3);cursor:pointer;padding:4px;margin-left:4px;border-radius:6px;vertical-align:middle;display:inline-flex}
+.del:hover{color:var(--bad);background:color-mix(in oklab,var(--bad) 10%,transparent)}
+.del svg{width:15px;height:15px}
+.dform:focus{outline:none}
+.dform{max-height:min(60vh,560px);overflow:auto;padding-right:4px}
+.dform .f.row{display:grid;grid-template-columns:1fr 150px;gap:12px;align-items:center;margin:6px 0}
+.dform .f.row label{margin:0}
+.arow{border:1px solid var(--line);border-radius:12px;padding:6px 14px 12px;margin:0 0 12px;display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+.arow legend{font-weight:600;padding:0 6px;color:var(--ink2)}
+.arow .f:first-of-type{grid-column:1/-1}
 </style>
 </head>
 <body>
@@ -411,6 +426,7 @@ dialog.wide{width:min(94vw,620px)}
  <symbol id="i-r" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
  <symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/></g></symbol>
+ <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
  <symbol id="i-out" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4"/></g></symbol>
  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3c.8 4.6 2.4 6.2 7 7-4.6.8-6.2 2.4-7 7-.8-4.6-2.4-6.2-7-7 4.6-.8 6.2-2.4 7-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
 </svg>
@@ -443,11 +459,11 @@ dialog.wide{width:min(94vw,620px)}
    <circle class="dt" cx="49.5" cy="13.5" r="6.5" fill="#f0705a" stroke="#0b4a45" stroke-width="2.5"/>
   </svg>
   <h1 translate="no">Finance Tracker</h1>
-  <p>Your spending, income and savings from your Google Sheet, behind a password only you know.</p>
+  <p>Your spending, income and savings, kept encrypted on this computer and opened with your Windows sign-in.</p>
   <ul class="perks">
-   <li><svg><use href="#i-lock"/></svg>Encrypted with your password before anything is saved</li>
-   <li><svg><use href="#i-cloud"/></svg>Kept in your own Google Drive, not on this computer</li>
-   <li><svg><use href="#i-sheet"/></svg>Reads and adds entries in your Google Sheet</li>
+   <li><svg><use href="#i-lock"/></svg>Encrypted on this computer, with no app password to remember</li>
+   <li><svg><use href="#i-shield"/></svg>A recovery key brings it back on a new computer</li>
+   <li><svg><use href="#i-sheet"/></svg>Saves an Excel copy to a folder you choose</li>
   </ul>
   <div class="hfest"><span class="fest-big"></span><span class="greet"></span></div>
  </section>
@@ -463,8 +479,8 @@ dialog.wide{width:min(94vw,620px)}
 
 <div class="app" id="app" hidden>
  <nav class="side" aria-label="Main">
-  <div class="brand"><svg aria-hidden="true"><use href="#logo"/></svg><div><b translate="no">Finance Tracker</b><small class="greet-or">Synced with your sheet</small></div><span class="fest"></span></div>
-  <div class="who"><span class="av" id="whoav">A</span><div><b id="whoname">Account</b><small id="whomail"></small></div><button class="ibtn" type="button" id="lockbtn" aria-label="Lock the app" title="Lock"><svg><use href="#i-lock"/></svg></button></div>
+  <div class="brand"><svg aria-hidden="true"><use href="#logo"/></svg><div><b translate="no">Finance Tracker</b><small class="greet-or">Saved on this computer</small></div><span class="fest"></span></div>
+  <div class="who"><span class="av" id="whoav">A</span><div><b id="whoname">Account</b><small id="whomail"></small></div><button class="ibtn" type="button" id="lockbtn" aria-label="Close this account" title="Close this account"><svg><use href="#i-lock"/></svg></button></div>
   <div class="nav">
    <a href="#dashboard" data-v="dashboard"><svg><use href="#i-dash"/></svg>Dashboard</a>
    <a href="#add" data-v="add"><svg><use href="#i-add"/></svg>Add entry</a>
@@ -475,9 +491,9 @@ dialog.wide{width:min(94vw,620px)}
    <a href="#preferences" data-v="preferences"><svg><use href="#i-gear"/></svg>Settings</a>
   </div>
   <div class="foot">
-   <div class="sync" id="sync" role="status" aria-live="polite"><span class="dot busy"></span><span>Connecting to your sheet</span></div>
+   <div class="sync" id="sync" role="status" aria-live="polite"><span class="dot busy"></span><span>Opening your tracker</span></div>
    <div class="sbtns"><button class="sbtn" id="refresh" type="button"><svg><use href="#i-sync"/></svg>Refresh</button>
-   <a class="sbtn" id="opensheet" href="#" target="_blank" rel="noopener noreferrer"><svg><use href="#i-ext"/></svg>Sheet</a></div>
+   <button class="sbtn" id="opensheet" type="button" hidden><svg><use href="#i-sheet"/></svg>Excel</button></div>
   </div>
  </nav>
 
@@ -491,7 +507,7 @@ dialog.wide{width:min(94vw,620px)}
     <button type="button" id="mnext" aria-label="Next month"><svg width="18" height="18"><use href="#i-r"/></svg></button>
    </div>
    <button class="btn sq" type="button" id="maskbtn" aria-pressed="false" aria-label="Hide amounts" title="Hide amounts"><svg><use href="#i-eye"/></svg></button>
-   <button class="btn sq mob" type="button" id="moblock" aria-label="Lock the app"><svg><use href="#i-lock"/></svg></button>
+   <button class="btn sq mob" type="button" id="moblock" aria-label="Close this account"><svg><use href="#i-lock"/></svg></button>
    <a class="btn pri" href="#add" id="topadd"><svg><use href="#i-add"/></svg>Add entry</a>
   </div>
 
@@ -502,7 +518,7 @@ dialog.wide{width:min(94vw,620px)}
    <div class="grid">
     <div class="panel">
      <div class="ph"><h2>Budget vs spent</h2><a href="#budgets">All budgets</a></div>
-     <p class="sub" id="bsub">Your monthly limits from the Categories tab</p>
+     <p class="sub" id="bsub">Your monthly limits</p>
      <div id="bud"></div>
     </div>
     <div class="stack">
@@ -534,6 +550,7 @@ dialog.wide{width:min(94vw,620px)}
      <div class="seg" role="group" aria-label="Entry type">
       <button type="button" data-t="spend" aria-pressed="true">Expense</button>
       <button type="button" data-t="income" aria-pressed="false">Income</button>
+      <button type="button" data-t="inv" aria-pressed="false">Investment</button>
      </div>
      <div class="fgrid">
       <div class="f wide"><label for="amt">Amount</label><div class="amount"><span>₹</span><input id="amt" inputmode="decimal" autocomplete="off" placeholder="0"></div><div class="err" id="amt-err"></div></div>
@@ -541,15 +558,16 @@ dialog.wide{width:min(94vw,620px)}
       <div class="f"><label for="date">Date</label><input id="date" type="date"></div>
       <div class="f" id="f-cat"><label for="cat">Category</label><select id="cat"></select></div>
       <div class="f" id="f-src" hidden><label for="src">Income source</label><select id="src"></select></div>
+      <div class="f" id="f-type" hidden><label for="itype">Investment type</label><select id="itype"></select></div>
       <div class="f" id="f-pm"><label for="pm">Paid by</label><select id="pm"></select></div>
       <div class="f"><label for="acct" id="acct-l">Bank account</label><select id="acct"></select></div>
       <div class="f wide"><label for="notes">Notes (optional)</label><input id="notes" autocomplete="off" maxlength="200"></div>
       <div class="f wide" id="quick"><label>Quick categories</label><div class="chips" id="chips"></div></div>
      </div>
      <div class="actions">
-      <button class="btn pri" type="submit" id="save">Save to sheet</button>
+      <button class="btn pri" type="submit" id="save">Save entry</button>
       <button class="btn" type="reset" id="clear">Clear</button>
-      <span class="hint" id="savehint">Adds a row to the Spending tab</span>
+      <span class="hint" id="savehint">Saved as spending</span>
      </div>
     </form>
     <div class="panel">
@@ -570,11 +588,11 @@ dialog.wide{width:min(94vw,620px)}
      <div id="sstatus"></div>
     </div>
     <div class="panel">
-     <h2>How it works</h2><p class="sub">Nothing reaches your sheet until you press Add</p>
+     <h2>How it works</h2><p class="sub">Nothing is added until you press Add</p>
      <ol class="steps">
       <li>Pick the account the statement belongs to and choose the file.</li>
-      <li>Check each line. Categories are suggested, and anything already in your sheet is switched off.</li>
-      <li>Press Add, and the lines you kept go to the Spending and Income tabs.</li>
+      <li>Check each line. Categories are suggested, and anything you already logged is switched off.</li>
+      <li>Press Add, and the lines you kept are saved as spending and income.</li>
      </ol>
      <h3>Earlier imports</h3>
      <div id="shist"></div>
@@ -588,7 +606,7 @@ dialog.wide{width:min(94vw,620px)}
      <button class="btn" type="button" id="rv-none">Select none</button>
     </div>
     <div class="scroll"><table class="tbl stk imp" id="rv-tbl"></table></div>
-    <div class="actions"><button class="btn pri" type="button" id="rv-go" disabled>Add entries to the sheet</button><span class="hint" id="rv-hint"></span></div>
+    <div class="actions"><button class="btn pri" type="button" id="rv-go" disabled>Add entries</button><span class="hint" id="rv-hint"></span></div>
    </div>
   </section>
 
@@ -606,7 +624,7 @@ dialog.wide{width:min(94vw,620px)}
 
   <section class="view" id="v-budgets" hidden>
    <div class="panel">
-    <div class="ph"><h2>Every category this month</h2><a id="catlink" href="#" target="_blank" rel="noopener noreferrer">Change limits in the sheet</a></div>
+    <div class="ph"><h2>Every category this month</h2><button class="btn" type="button" id="catlink"><svg><use href="#i-target"/></svg>Change limits</button></div>
     <p class="sub" id="bsub2">&nbsp;</p>
     <div class="scroll" id="budtbl"></div>
    </div>
@@ -614,12 +632,12 @@ dialog.wide{width:min(94vw,620px)}
 
   <section class="view" id="v-accounts" hidden>
    <div class="panel" style="margin-bottom:18px">
-    <h2>Bank accounts</h2><p class="sub">Expected balance adds up your logs. Gap is money the bank shows that isn't logged yet.</p>
+    <div class="ph"><h2>Bank accounts</h2><button class="btn" type="button" id="e-acct"><svg><use href="#i-bank"/></svg>Edit accounts</button></div><p class="sub">Expected balance adds up your logs. Gap is money the bank shows that isn't logged yet.</p>
     <div class="scroll" id="accttbl"></div>
    </div>
    <div class="grid">
     <div class="panel" id="card2"></div>
-    <div class="panel"><h2>Money moved between your accounts</h2><p class="sub">From the Accounts tab</p><div class="scroll" id="moves"></div></div>
+    <div class="panel"><div class="ph"><h2>Money moved between your accounts</h2><button class="btn" type="button" id="e-move"><svg><use href="#i-add"/></svg>Log a transfer</button></div><p class="sub">Transfers between your own accounts don't count as spending</p><div class="scroll" id="moves"></div></div>
    </div>
   </section>
 
@@ -638,32 +656,34 @@ dialog.wide{width:min(94vw,620px)}
       <div class="set"><b>Change with the festival season</b><small id="autonote">Switches to a festival theme during the festival, then back to your colours.</small><button class="sw ctl" type="button" role="switch" id="s-auto" aria-label="Change with the festival season"></button></div>
      </div>
      <div class="panel">
-      <h2>Google and your sheet</h2><p class="sub">Your Google account and the tracker sheet Finance Tracker made for you</p>
-      <div id="gsum"></div>
-      <div class="actions"><button class="btn" type="button" id="g-check"><svg><use href="#i-sync"/></svg>Check again</button><button class="btn" type="button" id="g-change"><svg><use href="#i-up"/></svg>Bring in an Excel or CSV file</button></div>
+      <h2>Backup and Excel copy</h2><p class="sub">A folder where Finance Tracker keeps an encrypted backup and an Excel copy</p>
+      <div id="bsum"></div>
+      <div class="actions"><button class="btn" type="button" id="b-folder"><svg><use href="#i-up"/></svg>Choose a folder</button><button class="btn" type="button" id="b-excel" hidden><svg><use href="#i-sheet"/></svg>Save Excel copy now</button><button class="btn" type="button" id="b-open" hidden><svg><use href="#i-ext"/></svg>Open the folder</button><button class="lk" type="button" id="b-stop" hidden>Stop saving to this folder</button></div>
+     </div>
+     <div class="panel">
+      <h2>Bring in an Excel or CSV file</h2><p class="sub">Adds the rows of an older spreadsheet, such as your Google Sheet saved as Excel</p>
+      <div class="actions"><button class="btn" type="button" id="g-change"><svg><use href="#i-up"/></svg>Choose a file</button></div>
       <input type="file" id="xfile" accept=".xlsx,.csv" hidden>
      </div>
     </div>
     <div class="stack">
      <div class="panel">
       <h2>Security</h2><p class="sub">How the app protects your figures</p>
-      <div class="set"><b>Lock after</b><small>When you haven't used the app for this long</small><select class="ctl" id="s-idle" aria-label="Lock after"><option value="1">1 minute</option><option value="5">5 minutes</option><option value="15">15 minutes</option><option value="30">30 minutes</option><option value="0">Never</option></select></div>
-      <div class="set"><b>Lock in the background</b><small>When you switch to another app or minimise this one</small><select class="ctl" id="s-bg" aria-label="Lock in the background"><option value="0">Straight away</option><option value="1">After 1 minute</option><option value="5">After 5 minutes</option><option value="-1">Never</option></select></div>
       <div class="set"><b>Blur figures when you look away</b><small>Covers the screen while another window is in front</small><button class="sw ctl" type="button" role="switch" id="s-veil" aria-label="Blur figures when you look away"></button></div>
       <div class="set"><b>Hide amounts when the app opens</b><small>Use the eye button at the top to show them</small><button class="sw ctl" type="button" role="switch" id="s-mask" aria-label="Hide amounts when the app opens"></button></div>
-      <div class="note"><svg><use href="#i-shield"/></svg><div>Your account is encrypted with <b>AES-256</b>, using a key made from your app password (PBKDF2-SHA-256, 600,000 rounds). The password never leaves this screen and can't be recovered, so keep it somewhere safe.</div></div>
-      <div class="actions"><button class="btn" type="button" id="s-pass">Change app password</button><button class="btn" type="button" id="s-lock"><svg><use href="#i-lock"/></svg>Lock now</button></div>
+      <div class="note"><svg><use href="#i-shield"/></svg><div>Your data is encrypted with <b>AES-256</b> on this computer. Its key is protected by Windows for your Windows account, so it opens when you're signed in to Windows and not for other users of this PC. Your recovery key opens it anywhere else.</div></div>
+      <div class="set"><b>Recovery key</b><small id="s-rkwhen">Made when you set up Finance Tracker</small><button class="btn ctl" type="button" id="s-rk">Make a new key</button></div>
      </div>
      <div class="panel">
-      <h2>Accounts and your data</h2><p class="sub" id="d-where">Stored encrypted in your Google Drive</p>
+      <h2>Accounts</h2><p class="sub" id="d-where">Each account has its own entries and settings</p>
       <div id="d-list"></div>
-      <div class="actions"><button class="btn" type="button" id="d-add"><svg><use href="#i-add"/></svg>Add another account</button><button class="btn" type="button" id="d-out"><svg><use href="#i-out"/></svg>Sign out of Google</button></div>
+      <div class="actions"><button class="btn" type="button" id="d-add"><svg><use href="#i-add"/></svg>Add another account</button><button class="btn" type="button" id="d-ren">Rename this account</button><button class="btn" type="button" id="d-out"><svg><use href="#i-out"/></svg>Close this account</button></div>
      </div>
      <div class="panel danger-zone">
-      <h2>Delete your data</h2><p class="sub">Your Google Sheet and its entries are never touched by these</p>
+      <h2>Delete your data</h2><p class="sub">These can't be undone</p>
       <div class="set"><b>Statement import history</b><small>The list of statements you've added</small><button class="btn ctl" type="button" id="d-hist">Delete history</button></div>
-      <div class="set"><b>This account</b><small>Removes its settings and history from your Google Drive</small><button class="btn danger ctl" type="button" id="d-acct">Delete account</button></div>
-      <div class="set"><b>Everything Finance Tracker saved</b><small>Moves the encrypted app data file in your Drive to the trash</small><button class="btn danger ctl" type="button" id="d-all">Delete all</button></div>
+      <div class="set"><b>This account</b><small>Removes its entries, settings and its Excel copy</small><button class="btn danger ctl" type="button" id="d-acct">Delete account</button></div>
+      <div class="set"><b>Everything Finance Tracker saved</b><small>Removes all accounts on this computer, the backup file and the Excel copies</small><button class="btn danger ctl" type="button" id="d-all">Delete all</button></div>
      </div>
     </div>
    </div>

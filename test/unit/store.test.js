@@ -1,0 +1,134 @@
+'use strict';
+// The local store: encryption with a Windows-protected key, the recovery key, backup and restore.
+// Windows data protection is stood in for by a fake that only "this computer" can undo.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs'), os = require('os'), path = require('path');
+const { Store, decodeKey, encodeKey, BACKUP_NAME } = require('../../src/store');
+
+const fakeProtect = secret => ({
+  available: () => true,
+  encrypt: b => Buffer.concat([Buffer.from(secret), b]),
+  decrypt: b => { if (!b.subarray(0, secret.length).equals(Buffer.from(secret))) throw new Error('not this computer'); return b.subarray(secret.length); },
+});
+const tmp = p => fs.mkdtempSync(path.join(os.tmpdir(), p));
+const day = () => new Date(2026, 11, 13);
+const WRONG = 'AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA-AAAA';
+
+test('a new store asks for setup and gives a readable recovery key', () => {
+  const s = new Store({ dir: tmp('ft-'), protect: fakeProtect('pcA'), today: day });
+  assert.strictEqual(s.status().state, 'new');
+  const { recoveryKey } = s.setup();
+  assert.match(recoveryKey, /^([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/);
+  assert.strictEqual(decodeKey(recoveryKey).length, 20);
+  assert.strictEqual(encodeKey(decodeKey(recoveryKey)), recoveryKey);
+  assert.strictEqual(s.status().state, 'ready');
+});
+
+test('the data file holds no readable entries', () => {
+  const dir = tmp('ft-');
+  const s = new Store({ dir, protect: fakeProtect('pcA'), today: day });
+  s.setup();
+  const p = s.createProfile('Personal');
+  s.call(p.id, 'append_values', { range: 'Spending!A1:G1', values: [[46368, 'Very secret lunch', 'Eating out and delivery', 450, 'UPI', '', '']] });
+  s.flush();
+  for (const f of fs.readdirSync(dir)) assert.ok(!fs.readFileSync(path.join(dir, f)).toString('latin1').includes('Very secret lunch'), f);
+});
+
+test('figures are worked out as the sheet version did', () => {
+  const s = new Store({ dir: tmp('ft-'), protect: fakeProtect('pcA'), today: day });
+  s.setup();
+  const p = s.createProfile('Personal');
+  const c = (op, input) => s.call(p.id, op, input);
+  c('append_values', { range: 'Spending!A1:G1', values: [[46368, 'Lunch', 'Eating out and delivery', 450, 'Credit card', '', '']] });
+  c('update_values', { range: "'Credit card'!B4:B8", values: [['My card'], [100000], [19], [8], [20050]] });
+  c('update_values', { range: 'Accounts!A5:C5', values: [['Sample savings', 10000, '2026-12-01']] });
+  c('append_values', { range: 'Income!A1:E1', values: [[46367, 'Salary', 60000, '', 'Sample savings']] });
+  c('append_values', { range: "'Credit card'!E3:I3", values: [[46369, 2000, 'Sample savings', '', 'Sample savings']] });
+  const card = Object.fromEntries(c('get_values', { range: "'Credit card'!A11:B16" }).values.map(r => [r[0], r[1]]));
+  assert.strictEqual(card['Owed now'], '₹18,500.00');
+  assert.strictEqual(card['Available credit'], '₹81,500.00');
+  assert.strictEqual(card['Credit used'], '18.5%');
+  assert.strictEqual(card['Next payment due'], '8 Jan 2027');
+  const acct = c('get_values', { range: 'Accounts!A5:J5' }).values[0];
+  assert.strictEqual(acct[9], '₹68,000.00');
+});
+
+test('a row is deleted only if it still matches what the app showed', () => {
+  const s = new Store({ dir: tmp('ft-'), protect: fakeProtect('pcA'), today: day });
+  s.setup();
+  const p = s.createProfile('Personal');
+  s.call(p.id, 'append_values', { range: 'Spending!A1:G1', values: [[46368, 'Lunch', 'Eating out and delivery', 450, 'UPI', '', '']] });
+  assert.throws(() => s.call(p.id, 'delete_row', { tab: 'Spending', row: 2, values: ['wrong'] }), e => e.code === 'conflict');
+  const row = s.call(p.id, 'get_values', { range: 'Spending!A2:G2' }).values[0];
+  s.call(p.id, 'delete_row', { tab: 'Spending', row: 2, values: row });
+  assert.deepStrictEqual(s.call(p.id, 'get_values', { range: 'Spending!A2:G2' }).values, []);
+  assert.throws(() => s.call(p.id, 'delete_row', { tab: 'Categories', row: 2, values: ['x'] }));
+});
+
+test('another Windows sign-in needs the recovery key, and a wrong key opens nothing', () => {
+  const dir = tmp('ft-');
+  const a = new Store({ dir, protect: fakeProtect('pcA'), today: day });
+  const { recoveryKey } = a.setup();
+  a.createProfile('Personal');
+  a.flush();
+  assert.strictEqual(new Store({ dir, protect: fakeProtect('pcA'), today: day }).status().state, 'ready');
+  const b = new Store({ dir, protect: fakeProtect('pcB'), today: day });
+  assert.strictEqual(b.status().state, 'locked');
+  assert.throws(() => b.unlockWithRecovery(WRONG), e => e.code === 'wrong_key');
+  b.unlockWithRecovery(recoveryKey.toLowerCase().replace(/-/g, ' '));
+  assert.strictEqual(new Store({ dir, protect: fakeProtect('pcB'), today: day }).status().state, 'ready');
+});
+
+test('the backup restores on a new computer with the recovery key only', () => {
+  const a = new Store({ dir: tmp('ft-'), protect: fakeProtect('pcA'), today: day });
+  const { recoveryKey } = a.setup();
+  const p = a.createProfile('Personal');
+  a.call(p.id, 'append_values', { range: 'Income!A1:E1', values: [[46367, 'Salary', 60000, '', '']] });
+  const folder = tmp('ftbk-');
+  a.setFolder(folder);
+  a.flush();
+  assert.ok(fs.existsSync(path.join(folder, BACKUP_NAME)));
+  assert.ok(!fs.readFileSync(path.join(folder, BACKUP_NAME), 'utf8').includes('Salary'));
+  const b = new Store({ dir: tmp('ft-'), protect: fakeProtect('pcC'), today: day });
+  b.readBackupFile(path.join(folder, BACKUP_NAME));
+  assert.throws(() => b.restore(WRONG), e => e.code === 'wrong_key');
+  b.restore(recoveryKey);
+  assert.deepStrictEqual(b.status().profiles.map(x => x.name), ['Personal']);
+  assert.strictEqual(b.call(p.id, 'get_values', { range: 'Income!A2:C2' }).values[0][2], '₹60,000.00');
+});
+
+test('a new recovery key stops the old one working', () => {
+  const dir = tmp('ft-');
+  const a = new Store({ dir, protect: fakeProtect('pcA'), today: day });
+  const old = a.setup().recoveryKey;
+  const fresh = a.newRecovery().recoveryKey;
+  assert.notStrictEqual(old, fresh);
+  a.flush();
+  const b = new Store({ dir, protect: fakeProtect('pcB'), today: day });
+  assert.throws(() => b.unlockWithRecovery(old), e => e.code === 'wrong_key');
+  b.unlockWithRecovery(fresh);
+  assert.strictEqual(b.status().state, 'ready');
+});
+
+test('delete everything removes the data, the backup and the Excel copy', () => {
+  const dir = tmp('ft-'), folder = tmp('ftbk-');
+  const s = new Store({ dir, protect: fakeProtect('pcA'), today: day });
+  s.setup();
+  const p = s.createProfile('Personal');
+  s.setFolder(folder);
+  s.saveExcel(p.id, Buffer.from([0x50, 0x4b, 3, 4, 1, 2]));
+  s.flush();
+  assert.strictEqual(fs.readdirSync(folder).length, 2);
+  s.deleteAll();
+  assert.deepStrictEqual(fs.readdirSync(folder), []);
+  assert.strictEqual(new Store({ dir, protect: fakeProtect('pcA'), today: day }).status().state, 'new');
+});
+
+test('an Excel copy must really be an Excel file', () => {
+  const s = new Store({ dir: tmp('ft-'), protect: fakeProtect('pcA'), today: day });
+  s.setup();
+  const p = s.createProfile('Personal');
+  s.setFolder(tmp('ftbk-'));
+  assert.throws(() => s.saveExcel(p.id, Buffer.from('not a zip')));
+});

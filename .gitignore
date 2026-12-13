@@ -4,14 +4,19 @@ dist/
 app/vendor/
 smoke-out/
 
-# Never commit Google OAuth credentials or tokens
-config/google-oauth.json
-src/oauth-client.json
-client_secret*.json
+# Never commit keys, tokens or secrets
 *.token
+*.key
+*.pem
 *.bin
 .env
 .env.*
+*recovery key*
+
+# Finance Tracker data and backups
+*.ftd
+*.ftbackup
+keys.json
 
 # Personal data: statements, exports and spreadsheets
 *.xlsx

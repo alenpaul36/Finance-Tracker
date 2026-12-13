@@ -1,8 +1,8 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, protocol, shell, session, safeStorage, Menu, net } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, shell, session, safeStorage, Menu, dialog, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const { Google } = require('./google');
+const { Store } = require('./store');
 
 const APP_ORIGIN = 'app://ft';
 const APP_DIR = path.join(__dirname, '..', 'app');
@@ -12,46 +12,37 @@ const CSP = [
   "base-uri 'none'", "object-src 'none'", "media-src 'none'", "frame-src 'none'", "manifest-src 'none'",
 ].join('; ');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
-const EXTERNAL_HOSTS = new Set(['docs.google.com', 'drive.google.com', 'myaccount.google.com', 'console.cloud.google.com', 'support.google.com', 'github.com']);
+const EXTERNAL_HOSTS = new Set(['github.com']);
 
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, codeCache: true } }]);
 
 if (!app.requestSingleInstanceLock()) { app.quit(); }
 app.setAppUserModelId('com.financetracker.desktop');
 
-// ---------- encrypted local store for the Google client settings and sign-in ----------
-function makeStore() {
-  const dir = path.join(app.getPath('userData'), 'secure');
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const file = n => path.join(dir, `${n.replace(/[^a-z]/g, '')}.bin`);
-  return {
-    read(n) {
-      try {
-        const b = fs.readFileSync(file(n));
-        if (!safeStorage.isEncryptionAvailable()) return null;
-        return safeStorage.decryptString(b);
-      } catch { return null; }
-    },
-    write(n, s) {
-      if (!safeStorage.isEncryptionAvailable()) throw Object.assign(new Error('Windows could not protect the sign-in on this computer.'), { code: 'no_secure_storage' });
-      const tmp = file(n) + '.tmp';
-      fs.writeFileSync(tmp, safeStorage.encryptString(String(s)), { mode: 0o600 });
-      fs.renameSync(tmp, file(n));
-    },
-    remove(n) { try { fs.rmSync(file(n), { force: true }); } catch { /* gone */ } },
-  };
-}
+// Windows data protection (DPAPI) through Electron's safeStorage. It ties the data key to the
+// Windows account that set Finance Tracker up, so no app password is needed.
+const protect = {
+  available: () => {
+    try {
+      if (!safeStorage.isEncryptionAvailable()) return false;
+      // On Linux a "basic_text" backend means no real protection, so it doesn't count.
+      return !(process.platform === 'linux' && safeStorage.getSelectedStorageBackend && safeStorage.getSelectedStorageBackend() === 'basic_text');
+    } catch { return false; }
+  },
+  encrypt: buf => safeStorage.encryptString(Buffer.from(buf).toString('base64')),
+  decrypt: buf => Buffer.from(safeStorage.decryptString(Buffer.from(buf)), 'base64'),
+};
 
 function safeExternal(url) {
   try {
     const u = new URL(url);
-    if (u.protocol === 'https:' && (EXTERNAL_HOSTS.has(u.hostname) || u.hostname === 'accounts.google.com')) return shell.openExternal(u.toString());
+    if (u.protocol === 'https:' && EXTERNAL_HOSTS.has(u.hostname)) return shell.openExternal(u.toString());
   } catch { /* ignore */ }
   return Promise.resolve();
 }
 
 let win = null;
-let google = null;
+let store = null;
 
 function createWindow() {
   win = new BrowserWindow({
@@ -100,7 +91,7 @@ function lockDownSession() {
   s.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   s.setPermissionCheckHandler(() => false);
   s.setDevicePermissionHandler(() => false);
-  // The page talks only to app://ft. All Google traffic goes through the main process.
+  // The page talks only to app://ft. Finance Tracker makes no network requests at all.
   s.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, cb) => cb({ cancel: true }));
   s.on('will-download', e => e.preventDefault());
 }
@@ -113,16 +104,61 @@ const wrap = fn => async (e, ...args) => {
   catch (err) { return { ok: false, error: { code: err.code || 'tool_error', message: String(err.message || '').slice(0, 300), retryable: err.code === 'upstream_error' || err.code === 'server_unavailable' } }; }
 };
 
+const parent = () => (win && !win.isDestroyed() ? win : undefined);
+const str = v => String(v == null ? '' : v).slice(0, 200);
+
 function registerIpc() {
-  ipcMain.handle('g:status', wrap(() => google.status()));
-  ipcMain.handle('g:setClient', wrap(c => google.setClient(c || {})));
-  ipcMain.handle('g:clearClient', wrap(() => google.clearClient()));
-  ipcMain.handle('g:signIn', wrap(async () => { const u = await google.signIn(); if (win) { if (win.isMinimized()) win.restore(); win.focus(); } return u; }));
-  ipcMain.handle('g:cancel', wrap(() => google.cancelSignIn()));
-  ipcMain.handle('g:signOut', wrap(() => google.signOut()));
-  ipcMain.handle('g:call', wrap((server, tool, input) => google.call(String(server), String(tool), input)));
-  ipcMain.handle('app:version', wrap(() => app.getVersion()));
-  ipcMain.handle('app:openExternal', wrap(url => safeExternal(String(url))));
+  const h = (ch, fn) => ipcMain.handle(ch, wrap(fn));
+  h('ft:status', () => store.status());
+  h('ft:setup', () => store.setup());
+  h('ft:unlock', key => store.unlockWithRecovery(str(key)));
+  h('ft:pickBackup', async () => {
+    const r = await dialog.showOpenDialog(parent(), { title: 'Choose your Finance Tracker backup', properties: ['openFile'], filters: [{ name: 'Finance Tracker backup', extensions: ['ftbackup'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    return store.readBackupFile(r.filePaths[0]);
+  });
+  h('ft:restore', key => store.restore(str(key)));
+  h('ft:saveRecoveryFile', async () => {
+    if (!store.shownKey) throw Object.assign(new Error('The recovery key is no longer shown.'), { code: 'gone' });
+    const r = await dialog.showSaveDialog(parent(), { title: 'Save your recovery key', defaultPath: path.join(app.getPath('documents'), 'Finance Tracker recovery key.txt'), filters: [{ name: 'Text', extensions: ['txt'] }] });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, `Finance Tracker recovery key\r\n\r\n${store.shownKey}\r\n\r\nKeep this somewhere safe and away from this computer, for example printed or in a password manager.\r\nWith it and your backup file, your data can be opened on another computer.\r\nAnyone who has both can read your data.\r\n`, { mode: 0o600 });
+    return path.basename(r.filePath);
+  });
+  h('ft:copyKey', () => {
+    if (!store.shownKey) throw Object.assign(new Error('The recovery key is no longer shown.'), { code: 'gone' });
+    clipboard.writeText(store.shownKey);
+    return true;
+  });
+  h('ft:forgetKey', () => store.forgetShownKey());
+  h('ft:newRecovery', () => store.newRecovery());
+  h('ft:createProfile', name => store.createProfile(str(name)));
+  h('ft:openProfile', id => store.openProfile(str(id)));
+  h('ft:updateProfile', (id, patch) => store.updateProfile(str(id), patch));
+  h('ft:deleteProfile', id => store.deleteProfile(str(id)));
+  h('ft:deleteAll', () => store.deleteAll());
+  h('ft:chooseFolder', async () => {
+    const r = await dialog.showOpenDialog(parent(), { title: 'Choose a folder for your backup and Excel copy', properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    return store.setFolder(r.filePaths[0]);
+  });
+  h('ft:clearFolder', () => store.setFolder(null));
+  h('ft:openFolder', async () => { const st = store.status(); if (st.folder) await shell.openPath(st.folder); return true; });
+  h('ft:saveExcel', (id, bytes) => {
+    if (!(bytes instanceof Uint8Array) && !(bytes instanceof ArrayBuffer)) throw Object.assign(new Error('Bad file'), { code: 'bad_input' });
+    return store.saveExcel(str(id), bytes instanceof ArrayBuffer ? new Uint8Array(bytes) : bytes);
+  });
+  h('ft:excelInfo', id => store.excelInfo(str(id)));
+  h('ft:openExcel', async id => {
+    const i = store.excelInfo(str(id));
+    if (!i.file || !i.folder) return false;
+    const full = path.join(i.folder, i.file);
+    if (path.dirname(full) !== i.folder || path.extname(full).toLowerCase() !== '.xlsx' || !fs.existsSync(full)) return false;
+    return (await shell.openPath(full)) === '';
+  });
+  h('ft:call', (id, op, input) => store.call(str(id), str(op), input));
+  h('app:version', () => app.getVersion());
+  h('app:openExternal', url => safeExternal(String(url)));
 }
 
 app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
@@ -130,27 +166,18 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('will-redirect', (e, url) => { if (!url.startsWith(APP_ORIGIN + '/')) e.preventDefault(); });
 });
 
-// The Google OAuth client written at build time by scripts/write-oauth-config.js.
-// Missing in a build made without one: the app then asks for a client on its first screen.
-function loadBuiltInClient() {
-  try {
-    const c = JSON.parse(fs.readFileSync(path.join(__dirname, 'oauth-client.json'), 'utf8'));
-    return { id: c.client_id, secret: c.client_secret };
-  } catch { return null; }
-}
+// No background downloads: Chromium's component updater would otherwise reach Google's servers.
+app.commandLine.appendSwitch('disable-component-update');
+app.commandLine.appendSwitch('disable-background-networking');
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   lockDownSession();
   serveApp();
-  google = new Google({
-    store: makeStore(),
-    openExternal: url => shell.openExternal(url),
-    fetchImpl: (url, opts) => net.fetch(url, opts),
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    builtInClient: loadBuiltInClient(),
-  });
+  // The Google version kept a sign-in here. This version has no Google sign-in, so remove it.
+  try { fs.rmSync(path.join(app.getPath('userData'), 'secure'), { recursive: true, force: true }); } catch { /* none */ }
+  store = new Store({ dir: path.join(app.getPath('userData'), 'data'), protect });
   registerIpc();
   createWindow();
 });
-app.on('window-all-closed', () => app.quit());
+app.on('window-all-closed', () => { try { if (store && store.key) store.flush(); } catch { /* best effort */ } app.quit(); });

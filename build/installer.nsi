@@ -47,7 +47,7 @@ VIAddVersionKey /LANG=1033 "OriginalFilename" "Finance Tracker Setup ${VERSION}.
 !define MUI_UNWELCOMEFINISHPAGE_BITMAP "sidebar.bmp"
 !define MUI_ABORTWARNING
 !define MUI_WELCOMEPAGE_TITLE "Install ${APP_NAME}"
-!define MUI_WELCOMEPAGE_TEXT "This installs ${APP_NAME} ${VERSION} for your Windows account only. It needs no administrator rights.$\r$\n$\r$\nYour data is kept in a Google Sheet in your own Google Drive, not on this computer.$\r$\n$\r$\nClick Next to continue."
+!define MUI_WELCOMEPAGE_TEXT "This installs ${APP_NAME} ${VERSION} for your Windows account only. It needs no administrator rights.$\r$\n$\r$\nYour entries are kept on this computer, encrypted and opened by your Windows sign-in.$\r$\n$\r$\nClick Next to continue."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${APP_EXE}"
 !define MUI_FINISHPAGE_RUN_TEXT "Open ${APP_NAME} now"
 
@@ -90,10 +90,10 @@ Section "Uninstall"
   Delete "$DESKTOP\${APP_NAME}.lnk"
   RMDir /r "$INSTDIR"
 
-  ; The saved Google sign-in and settings live in %APPDATA%\Finance Tracker.
-  ; The tracker itself stays in the user's Google Drive either way.
+  ; The encrypted tracker and settings live in %APPDATA%\Finance Tracker.
+  ; A backup and Excel copy in a folder the user chose are not touched.
   IfSilent keep
-  MessageBox MB_YESNO|MB_ICONQUESTION "Also remove the Google sign-in and settings saved on this computer?$\r$\n$\r$\nYour Finance Tracker sheet in Google Drive is not touched either way." /SD IDNO IDNO keep
+  MessageBox MB_YESNO|MB_ICONQUESTION "Also delete your Finance Tracker data from this computer?$\r$\n$\r$\nChoose No to keep it for when you install Finance Tracker again. A backup or Excel copy in the folder you chose is not touched either way." /SD IDNO IDNO keep
     RMDir /r "$APPDATA\${APP_NAME}"
   keep:
 
