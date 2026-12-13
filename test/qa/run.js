@@ -363,7 +363,6 @@ async function phaseA() {
     await go('preferences'); await click('#d-out'); await page.until("!document.querySelector('#auth').hidden&&document.querySelector('.prow')", 8000, 'account list');
     await click('.prow'); await appOpen();
   });
-  await T('Network', 'No connection to any outside address during the run', async () => { st.hostsA1 = 'checked after quit'; });
   st.problemsA1 = page.problems.slice();
   await L.quit();
   st.hostsA1 = netHosts('A1');
