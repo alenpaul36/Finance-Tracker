@@ -1,7 +1,7 @@
 {
   "name": "finance-tracker",
   "productName": "Finance Tracker",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Personal finance tracker for Windows that keeps your data encrypted on your own computer",
   "main": "src/main.js",
   "author": "Finance Tracker",
@@ -19,6 +19,7 @@
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "exceljs": "4.4.0",
+    "jszip": "3.10.2",
     "pdfjs-dist": "3.11.174"
   },
   "build": {

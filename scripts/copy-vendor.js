@@ -11,6 +11,8 @@ const files = [
   ['node_modules/pdfjs-dist/LICENSE', 'pdfjs-LICENSE.txt'],
   ['node_modules/exceljs/dist/exceljs.min.js', 'exceljs.min.js'],
   ['node_modules/exceljs/LICENSE', 'exceljs-LICENSE.txt'],
+  ['node_modules/jszip/dist/jszip.min.js', 'jszip.min.js'],
+  ['node_modules/jszip/LICENSE.markdown', 'jszip-LICENSE.txt'],
   ...[400, 500, 600, 700].map(w => [`node_modules/@fontsource/onest/files/onest-latin-${w}-normal.woff2`, `onest-${w}.woff2`]),
   ['node_modules/@fontsource/onest/LICENSE', 'onest-LICENSE.txt'],
 ];

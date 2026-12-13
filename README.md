@@ -1,10 +1,10 @@
 # Finance Tracker
 
-A Windows desktop app for tracking spending, income, investments, credit cards and bank balances in Indian rupees. Everything stays on your own computer in an encrypted file. There is no account to create, no password to remember, no cloud sign-in and no server: the app opens with your Windows sign-in and never connects to the internet.
+A Windows desktop app for tracking spending, income, investments, credit cards and bank balances in Indian rupees, US dollars, euros and UAE dirhams. Everything stays on your own computer in an encrypted file. There is no account to create, no password to remember, no cloud sign-in and no server: the app opens with your Windows sign-in and never connects to the internet.
 
-![Dashboard](docs/screenshots/07-dashboard.png)
+![Finance Tracker opening, the dashboard, adding an entry, switching to US dollars and changing themes](docs/demo.gif)
 
-*All screenshots use made-up sample data.*
+*The app opening, the dashboard, adding an entry, switching the main currency and changing themes. The GIF and all screenshots use made-up sample data.*
 
 ## Contents
 
@@ -26,9 +26,10 @@ A Windows desktop app for tracking spending, income, investments, credit cards a
 - **Budgets:** a monthly limit per category, with bars that turn red when you go over. Edit the limits in the app.
 - **Credit card:** amount owed, available credit, how much of the limit is used (with a 30% warning level) and the next due date. Log bill payments in the app.
 - **Accounts:** up to five bank or cash accounts, with the latest balance against what your entries say it should be, so unlogged spending shows up. Transfers between your own accounts are logged separately so they don't count as spending.
-- **Statements:** bring in a bank statement as PDF, Excel or CSV. You review each line before anything is added, and rows already in your tracker are skipped.
-- **Excel import:** bring an existing Excel or CSV log into your tracker from Settings. Each tab can go to Spending, Income or Investments, and duplicates are left out.
-- **Excel copy:** the app keeps an up-to-date `.xlsx` copy of your tracker in a folder you choose, for example a Google Drive or OneDrive folder.
+- **Currencies:** each account, entry and the credit card has its own currency: Indian rupee (₹), US dollar ($), euro (€) or UAE dirham (AED). Pick a main currency for totals, limits and charts in **Settings > Currency**. You set the exchange rates yourself; the app never goes online to fetch them, so change them when rates move. Existing entries stay in rupees.
+- **Statements:** bring in a savings or current account statement (including its debit card) or a credit card statement, as PDF, Excel or CSV. Choose which account it belongs to, or add a new one. Debits become spending and credits income; moves to your own accounts become transfers, card bill payments go to the card's bill log, and SIP or other investment debits go to Investments. You review each line before anything is added, rows already in your tracker are skipped, and the dashboard and monthly summary update straight away. Account numbers, UPI ids, card numbers and reference numbers are stripped from the text before it is saved.
+- **Excel copy:** the app keeps an up-to-date `.xlsx` copy of your tracker in a folder you choose, for example a Google Drive or OneDrive folder. It follows the tracker layout: a **Dashboard** with a month picker, tiles and four charts, a **Monthly summary**, the **Spending**, **Income**, **Credit card**, **Investments**, **Accounts** and **Categories** tabs, and **How to use**. Totals are live Excel formulas, so they update when you add rows in Excel, and every log has a currency column.
+- **Excel import:** bring an existing Excel or CSV log into your tracker from Settings. Each tab can go to Spending, Income or Investments, and duplicates are left out. A file in the tracker layout (like the Excel copy, or the earlier Google Sheet downloaded as Excel) also brings in its bank accounts, transfers, card details, card bill payments, monthly limits, exchange rates and main currency; you choose **Bring in** or **Leave out** for each.
 - **Several trackers:** separate trackers on one computer (for example Personal and Business), each with its own entries.
 - **Looks:** light and dark mode, colour themes and festival themes, and an animated logo on start.
 - **Delete your data:** from Settings, delete your statement history, one tracker, or everything the app keeps.
@@ -45,6 +46,10 @@ A Windows desktop app for tracking spending, income, investments, credit cards a
 | --- | --- | --- |
 | ![Excel import](docs/screenshots/08-import.png) | ![Backup settings](docs/screenshots/10-settings-backup.png) | ![Dark mode](docs/screenshots/12-dashboard-dark.png) |
 
+| Bank statement review | Importing a file in the tracker layout | Dashboard in US dollars |
+| --- | --- | --- |
+| ![Bank statement review](docs/screenshots/09b-bank-review.png) | ![Importing a tracker-layout file](docs/screenshots/08b-import-layout.png) | ![Dashboard in US dollars](docs/screenshots/07b-dashboard-usd.png) |
+
 ## How your data is stored
 
 1. **The data file:** your entries are kept in one file, `data.ftd`, under `%APPDATA%\Finance Tracker\data`. It is encrypted with AES-256-GCM using a random key that only the app knows.
@@ -52,7 +57,7 @@ A Windows desktop app for tracking spending, income, investments, credit cards a
 3. **The recovery key:** at setup the app shows a one-time recovery key, like `ABCD-EFGH-…` in 8 groups. It is a second way to unlock the same key. You need it if Windows is reinstalled, your Windows account changes, or you move to a new computer. The app never shows it again, but you can make a new one in **Settings > Recovery key**, which stops the old one from working.
 4. **The backup and Excel copy (optional):** choose a folder in **Settings > Backup and Excel copy**. After each change the app saves two files there:
    - `Finance Tracker backup.ftbackup`: an encrypted backup that opens only with your recovery key.
-   - `Finance Tracker - <tracker name>.xlsx`: a normal Excel copy of your tracker, with real dates and numbers, so you can open, chart or share it.
+   - `Finance Tracker - <tracker name>.xlsx`: a normal Excel copy of your tracker in the tracker layout, with real dates and numbers, live formulas and dashboard charts, so you can open, filter or share it.
 
    If the folder is inside Google Drive, OneDrive or Dropbox, their own app syncs both files to the cloud. Finance Tracker itself never uploads anything.
 
@@ -62,7 +67,7 @@ A Windows desktop app for tracking spending, income, investments, credit cards a
 
 ## Install
 
-1. Download `Finance Tracker Setup 1.1.0.exe` (or the `.zip` that holds it) from the [Releases](../../releases) page.
+1. Download `Finance Tracker Setup 1.2.0.exe` (or the `.zip` that holds it) from the [Releases](../../releases) page.
 2. Double-click it. If Windows shows **Windows protected your PC**, choose **More info**, then **Run anyway** (see [why](#windows-smartscreen-and-antivirus)).
 3. Click through the installer. It installs for your Windows account only, needs no administrator rights, and adds Start menu and desktop shortcuts.
 
@@ -102,7 +107,9 @@ npm run dist          # build dist/win-unpacked and "dist/Finance Tracker Setup 
 
 `npm run dist` works on Windows, macOS or Linux and needs no Wine. If `makensis` isn't on your PATH, set the `MAKENSIS` environment variable to its full path.
 
-`npm run smoke` runs the whole app with sample data in a temporary folder (setup, recovery key, entries, imports, the Excel copy, restore) and saves screenshots to `smoke-out/`. On Linux it needs a display, for example `xvfb-run -a npm run smoke`. Windows data protection isn't available on Linux, so the smoke test stands in a test version of it.
+`npm run smoke` runs the whole app with sample data in a temporary folder (setup, recovery key, entries, currencies, bank and card statements, Excel imports, the Excel copy, restore) and saves screenshots to `smoke-out/`. On Linux it needs a display, for example `xvfb-run -a npm run smoke`. Windows data protection isn't available on Linux, so the smoke test stands in a test version of it.
+
+`npx electron test/demo.js demo-out` records the frames for `docs/demo.gif` from the real app with made-up data; the comment at the top of `test/demo.js` gives the ffmpeg command that turns them into the GIF.
 
 Nothing secret is needed to build: there are no API keys, client IDs or tokens.
 
@@ -115,7 +122,7 @@ The app is built to keep your data on your own computer and to give an attacker 
 - The recovery key holds 160 random bits. It is shown once and kept only in memory while it is on screen.
 - The backup file uses the same encryption and opens only with the recovery key.
 - Every change is written to a new file first and then swapped in, so a crash can't leave half a file.
-- Statement and Excel reading runs in a separate worker, with size and page limits. Text from statements is stored as text, never as a formula, in the Excel copy too.
+- Statement and Excel reading runs in a separate worker, with size and page limits. Text from statements is stored as text, never as a formula, in the Excel copy too, and account numbers, UPI ids, card numbers, IFSC codes and reference numbers are removed from it first.
 
 **The app window**
 - The page runs in a sandboxed renderer with context isolation and no Node.js access, served from a private `app://` scheme with a strict Content Security Policy.
@@ -158,7 +165,7 @@ The real fixes:
 | Packaging | [electron-builder](https://www.electron.build/) 26 (unpacked app, icon, version info, fuses) |
 | Interface | Plain HTML, CSS and JavaScript, no framework |
 | Storage | One local file, AES-256-GCM, key protected by Windows DPAPI (`safeStorage`) and a scrypt recovery key |
-| Excel and PDF | [ExcelJS](https://github.com/exceljs/exceljs) 4.4 and [PDF.js](https://mozilla.github.io/pdf.js/) 3.11 in a worker |
+| Excel and PDF | [ExcelJS](https://github.com/exceljs/exceljs) 4.4, [JSZip](https://stuk.github.io/jszip/) 3.10 (for the Excel copy's charts) and [PDF.js](https://mozilla.github.io/pdf.js/) 3.11, in a worker |
 | Font | [Onest](https://fonts.google.com/specimen/Onest), bundled |
 | Tests | Node's built-in test runner, plus an Electron smoke test with sample data |
 
@@ -166,6 +173,8 @@ The real fixes:
 
 ```
 app/                 the interface (index.html, app.js, parser-worker.js); app/vendor is filled by the build
+app/xlsx-layout.js   the Excel copy's tabs, formulas and formatting
+app/xlsx-charts.js   the charts on the Excel copy's Dashboard
 src/main.js          Electron main process: window, app:// scheme, security settings, IPC
 src/preload.js       the small bridge the page may call
 src/store.js         the encrypted data file, recovery key, backup and Excel copy
@@ -175,9 +184,10 @@ build/               icon, installer sidebar image and installer.nsi
 scripts/             vendor copy and installer build scripts
 test/unit/           unit tests (npm test)
 test/smoke.js        end-to-end smoke test with sample data (npm run smoke)
-docs/screenshots/    screenshots with sample data
+test/demo.js         records the README GIF with sample data
+docs/                demo GIF and screenshots, all with sample data
 ```
 
 ## Third-party licences
 
-Finance Tracker bundles Electron (MIT), ExcelJS (MIT), PDF.js (Apache 2.0) and the Onest font (SIL Open Font License 1.1). Their licence files are copied into `app/vendor` at build time and ship inside the app.
+Finance Tracker bundles Electron (MIT), ExcelJS (MIT), JSZip (MIT, under its MIT or GPLv3 dual licence), PDF.js (Apache 2.0) and the Onest font (SIL Open Font License 1.1). Their licence files are copied into `app/vendor` at build time and ship inside the app.

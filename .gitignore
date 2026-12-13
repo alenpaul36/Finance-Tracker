@@ -3,6 +3,7 @@ node_modules/
 dist/
 app/vendor/
 smoke-out/
+demo-out/
 
 # Never commit keys, tokens or secrets
 *.token

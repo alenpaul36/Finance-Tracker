@@ -132,3 +132,28 @@ test('an Excel copy must really be an Excel file', () => {
   s.setFolder(tmp('ftbk-'));
   assert.throws(() => s.saveExcel(p.id, Buffer.from('not a zip')));
 });
+
+test('entries in other currencies keep their own symbol and add up in each account currency', () => {
+  const s = new Store({ dir: tmp('ft-'), protect: fakeProtect('pcA'), today: day });
+  s.setup();
+  const p = s.createProfile('Personal');
+  const c = (op, input) => s.call(p.id, op, input);
+  const rates = c('get_values', { range: 'Categories!K1:L7' }).values;
+  assert.strictEqual(rates[0][0], 'Currency');
+  assert.strictEqual(rates[6][1], 'INR');
+  c('update_values', { range: 'Categories!L2:L5', values: [[1], [90], [100], [25]] });
+  c('update_values', { range: 'Accounts!A5:C6', values: [['Sample rupee savings', 10000, '2026-12-01'], ['Sample dollar account', 1000, '2026-12-01']] });
+  c('update_values', { range: 'Accounts!N5:N6', values: [['INR'], ['USD']] });
+  c('append_values', { range: 'Spending!A1:H1', values: [[46368, 'Coffee', 'Eating out and delivery', 10, 'UPI', '', 'Sample dollar account', 'USD']] });
+  c('append_values', { range: 'Spending!A1:H1', values: [[46368, 'Snacks', 'Eating out and delivery', 900, 'UPI', '', 'Sample dollar account', 'INR']] });
+  c('append_values', { range: 'Income!A1:F1', values: [[46367, 'Other', 100, '', 'Sample rupee savings', 'EUR']] });
+  const sp = c('get_values', { range: 'Spending!D2:D3' }).values;
+  assert.strictEqual(sp[0][0], '$10.00');
+  assert.strictEqual(sp[1][0], '₹900.00');
+  const acct = c('get_values', { range: 'Accounts!A5:J6' }).values;
+  assert.strictEqual(acct[0][9], '₹20,000.00'); // 10,000 + 100 euros at 100
+  assert.strictEqual(acct[1][9], '$980.00'); // 1,000 - 10 - 900 rupees at 90
+  assert.throws(() => c('update_values', { range: 'Categories!L3', values: [[-5]] }), e => e.code === 'bad_input');
+  c('update_values', { range: 'Categories!L7', values: [['usd']] });
+  assert.strictEqual(c('get_values', { range: 'Categories!L7' }).values[0][0], 'USD');
+});

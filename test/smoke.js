@@ -61,6 +61,30 @@ function pdfFixture() {
   return Buffer.from(pdf, 'latin1');
 }
 
+const bankCsvFixture = () => Buffer.from('Date,Narration,Withdrawal,Deposit,Balance\n' +
+  '08/12/2026,UPI/123456789012/BAKERY EXAMPLE/bakery.example@okaxis/Payment,320.00,,19680.00\n' +
+  '09/12/2026,SIP EXAMPLE INDEX FUND,3000.00,,16680.00\n' +
+  '10/12/2026,CREDIT CARD PAYMENT EXAMPLE BANK,1500.00,,15180.00\n' +
+  '11/12/2026,ATM CASH WDL 4111XXXXXXXX1234,700.00,,14480.00\n' +
+  '12/12/2026,NEFT SALARY EXAMPLE CO REF 998877665544,,50000.00,64480.00\n');
+
+// An Excel file in the tracker's own layout, made with the app's layout code and made-up data.
+async function layoutFixture() {
+  const { Store } = require('../src/store');
+  const Layout = require('../app/xlsx-layout.js');
+  const plain = { available: () => true, encrypt: b => b, decrypt: b => b };
+  const st = new Store({ dir: fs.mkdtempSync(path.join(require('os').tmpdir(), 'ft-smoke-l-')), protect: plain });
+  st.setup(); const p = st.createProfile('Layout'); const c = (o, i) => st.call(p.id, o, i);
+  const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return Math.round((Date.UTC(x.getFullYear(), x.getMonth(), x.getDate()) - Date.UTC(1899, 11, 30)) / 864e5); };
+  c('update_values', { range: 'Accounts!A5:C6', values: [['Sample savings', 20000, ''], ['Dubai wallet', 300, '']] });
+  c('update_values', { range: 'Accounts!N5:N6', values: [['INR'], ['AED']] });
+  c('append_values', { range: 'Spending!A1:H1', values: [[d(20), 'Dubai taxi', 'Travel', 45, 'Cash', '', 'Dubai wallet', 'AED']] });
+  c('append_values', { range: 'Accounts!A13:E13', values: [[d(21), 'Sample savings', 'Dubai wallet', 5000, 'Trip money']] });
+  c('update_values', { range: 'Categories!L3:L3', values: [[91]] });
+  const wb = Layout.build(ExcelJS, c('export', {}), { today: new Date() });
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
 const csvFixture = () => Buffer.from('Txn Date,Description,Debit,Credit,Balance\n03/12/2026,UPI-SAMPLE BAKERY,320.00,,9680.00\n04/12/2026,UPI-SAMPLE PHARMACY,540.00,,9140.00\n06/12/2026,REFUND SAMPLE STORE,,799.00,9939.00\n');
 
 app.on('browser-window-created', (_e, win) => {
@@ -70,7 +94,7 @@ app.on('browser-window-created', (_e, win) => {
     if (level === 'error' || level === 3 || /Refused|Content Security Policy|Uncaught/i.test(message)) problems.push(`console: ${message}`);
   });
   wc.on('render-process-gone', (_e2, d) => problems.push('renderer gone: ' + d.reason));
-  wc.once('did-finish-load', () => run(win).catch(async e => { problems.push('step failed: ' + (e && e.stack || e)); try { problems.push('screen: ' + (await wc.executeJavaScript(`(document.querySelector('#dlg[open]')||document.getElementById('acard')||document.body).innerText`)).replace(/\s+/g, ' ').slice(0, 600)); } catch { /* ignore */ } finish(); }));
+  wc.once('did-finish-load', () => run(win).catch(async e => { problems.push('step failed: ' + (e && e.stack || e)); try { problems.push('status: ' + (await wc.executeJavaScript(`(document.getElementById('sstatus')||{}).textContent||''`)));problems.push('screen: ' + (await wc.executeJavaScript(`(document.querySelector('#dlg[open]')||document.getElementById('acard')||document.body).innerText`)).replace(/\s+/g, ' ').slice(0, 600)); } catch { /* ignore */ } finish(); }));
 });
 
 async function run(win) {
@@ -111,7 +135,7 @@ async function run(win) {
   // Accounts, card and limits, set in the app.
   await js(`location.hash='accounts';document.getElementById('e-acct').click();true`);
   await until(`!!document.getElementById('an0')`, 5000, 'accounts dialog');
-  await js(val('an0', 'Sample savings') + val('ao0', '20000') + val('ad0', isoAgo(80)) + val('ab0', '120000') + val('abd0', isoAgo(0)) + val('an1', 'Cash') + val('ao1', '2000') + val('ad1', isoAgo(80)) + 'true');
+  await js(val('an0', 'Sample savings') + val('ao0', '20000') + val('ad0', isoAgo(80)) + val('ab0', '120000') + val('abd0', isoAgo(0)) + val('an1', 'Cash') + val('ao1', '2000') + val('ad1', isoAgo(80)) + val('an2', 'Travel dollars') + val('ac2', 'USD') + val('ao2', '1500') + val('ad2', isoAgo(80)) + 'true');
   await shot('05-edit-accounts');
   await okDlg('accounts');
   await js(`document.querySelector('[data-act=card]').click();true`);
@@ -147,6 +171,23 @@ async function run(win) {
   console.log('accounts:', flat(await js(`document.getElementById('accttbl').innerText`)).slice(0, 300));
   await shot('06-accounts');
   for (const v of ['dashboard', 'transactions', 'budgets', 'add', 'statements', 'preferences']) { await js(`location.hash='${v}';true`); await shot('07-' + v); }
+  await js(`location.hash='preferences';document.getElementById('c-edit').click();true`);
+  await until(`!!document.getElementById('cmain')`, 5000, 'currency dialog');
+  await js(val('crUSD', '90') + val('cmain', 'USD') + 'true');
+  await okDlg('currency to USD');
+  await js(`location.hash='dashboard';true`); await wait(300);
+  const usd = flat(await js(`document.getElementById('main').innerText`));
+  if (!/\$[0-9]/.test(usd)) problems.push('dashboard is not in US dollars after the switch: ' + usd.slice(0, 200));
+  await shot('07b-dashboard-usd');
+  await js(`location.hash='preferences';document.getElementById('c-edit').click();true`);
+  await until(`!!document.getElementById('cmain')`, 5000, 'currency dialog again');
+  await js(val('cmain', 'INR') + 'true');
+  await okDlg('currency back to INR');
+  await js(`location.hash='budgets';document.getElementById('catlink').click();true`);
+  await until(`!!document.getElementById('lim0')`, 5000, 'limits dialog again');
+  const lim = parseFloat(String(await js(`document.getElementById('lim0').value`)).replace(/[^0-9.]/g, ''));
+  await js(`document.getElementById('dlg').close();true`); await wait(200);
+  if (Math.abs(lim - 15000) > 1) problems.push('limit did not convert back to rupees: ' + lim);
 
   // Delete the groceries entry from Transactions.
   await js(`location.hash='transactions';true`);
@@ -176,10 +217,22 @@ async function run(win) {
   // Bank statements: CSV and PDF go through the review screen.
   await js(`location.hash='statements';true`);
   await setFile('#sfile', 'sample-statement.csv', csvFixture(), 'text/csv');
-  await until(`!document.getElementById('review').hidden`, 15000, 'csv review');
+  await until(`!document.getElementById('review').hidden`, 15000, 'csv review'); /*dbg*/
   await shot('09-statement-review');
   await js(`document.getElementById('rv-cancel').click();true`);
   await wait(300);
+  await js(`{const sk=document.getElementById('skind');sk.value='bank';sk.dispatchEvent(new Event('change'));document.getElementById('sacct').value='Sample savings';document.getElementById('sacct').dispatchEvent(new Event('change'))}true`);
+  await setFile('#sfile', 'bank-statement.csv', bankCsvFixture(), 'text/csv');
+  await until(`!document.getElementById('review').hidden`, 15000, 'bank review');
+  await shot('09b-bank-review');
+  const kinds = await js(`JSON.stringify([...document.querySelectorAll('#rv-tbl select.ra')].map(s=>s.value))`);
+  if (kinds !== JSON.stringify(['spend', 'inv', 'bill', 'move', 'income'])) problems.push('bank statement lines were sorted wrongly: ' + kinds);
+  await js(`document.getElementById('rv-go').click();true`);
+  await until(`document.getElementById('dlg').open`, 5000, 'bank statement question');
+  await shot('09c-bank-confirm');
+  await js(`document.getElementById('dlgok').click();true`);
+  await until(`document.getElementById('review').hidden`, 15000, 'bank statement added');
+  await saved('reload after bank statement');
   await setFile('#sfile', 'sample-statement.pdf', pdfFixture(), 'application/pdf');
   await until(`!document.getElementById('review').hidden||/No transactions|couldn't/.test(document.getElementById('sstatus').textContent)`, 30000, 'pdf review');
   const pdfState = await js(`document.getElementById('review').hidden?document.getElementById('sstatus').textContent:document.getElementById('rv-tbl').innerText`);
@@ -196,10 +249,47 @@ async function run(win) {
   else {
     const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(xl);
     const ws = wb.getWorksheet('Spending'); const names = []; ws.eachRow((r, n) => { if (n > 1) names.push(String(r.getCell(2).value)); });
-    console.log('Excel copy, Spending:', names.join(' | '));
+    console.log('Excel copy, Spending:', names.filter(n => n !== 'null').join(' | '));
     if (!names.includes('Lunch with team') || names.includes('Groceries') || !names.includes('Movie tickets')) problems.push('Excel copy does not match the tracker');
+    const tabs = wb.worksheets.map(w => w.name).join(',');
+    if (tabs !== 'Dashboard,Monthly summary,Spending,Income,Credit card,Investments,Accounts,Categories,How to use') problems.push('Excel copy tabs: ' + tabs);
+    const zip = await require('jszip').loadAsync(fs.readFileSync(xl));
+    if (Object.keys(zip.files).filter(n => /^xl\/charts\/chart\d+\.xml$/.test(n)).length !== 4) problems.push('Excel copy has no Dashboard charts');
+    fs.copyFileSync(xl, path.join(OUT, 'excel-copy-sample.xlsx'));
+    const all = []; wb.eachSheet(w => w.eachRow(r => r.eachCell(c => { if (typeof c.value === 'string') all.push(c.value); })));
+    if (/okaxis|123456789012|4111|998877665544/.test(all.join(' '))) problems.push('statement numbers or UPI ids were saved: ' + all.filter(t => /okaxis|1234|4111|9988/.test(t)).join(' | '));
+    const col = (tab, c, from) => { const out = []; wb.getWorksheet(tab).eachRow((r, n) => { if (n >= from) out.push(r.getCell(c).value); }); return out; };
+    if (!col('Spending', 2, 2).some(v => /BAKERY EXAMPLE/.test(String(v)))) problems.push('bank statement spending missing from Spending');
+    if (!col('Investments', 4, 2).includes(3000)) problems.push('SIP from the bank statement missing from Investments');
+    if (!col('Credit card', 6, 4).includes(1500)) problems.push('card bill from the bank statement missing from Credit card');
+    if (!col('Income', 3, 2).includes(50000)) problems.push('salary from the bank statement missing from Income');
+    if (!col('Accounts', 4, 15).includes(700)) problems.push('cash withdrawal missing from transfers on Accounts');
     const d = ws.getRow(2).getCell(1).value, a = ws.getRow(2).getCell(4).value;
     if (!(d instanceof Date) || typeof a !== 'number') problems.push('Excel copy dates or amounts are not real dates and numbers');
+  }
+  await setFile('#xfile', 'layout.xlsx', await layoutFixture(), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  await until(`!!document.getElementById('xgo')`, 20000, 'layout import dialog');
+  await shot('08b-import-layout');
+  const ld = flat(await js(`document.getElementById('dlgb').innerText`));
+  if (!/Bank accounts/.test(ld) || !/Dubai wallet/.test(ld) || !/Transfers between your accounts/.test(ld)) problems.push('layout import did not offer the accounts and transfers: ' + ld.slice(0, 400));
+  if (/Dashboard|Monthly summary/.test(ld)) problems.push('layout import offered the dashboard tabs as entries');
+  await js(`document.getElementById('xgo').click();true`);
+  await until(`!document.getElementById('dlg').open`, 20000, 'layout import done');
+  await saved('reload after layout import');
+  {
+    const m0 = fs.statSync(xl).mtimeMs;
+    await js(`location.hash='preferences';document.getElementById('b-excel').click();true`);
+    const t1 = Date.now(); while (fs.statSync(xl).mtimeMs === m0 && Date.now() - t1 < 20000) await wait(300);
+    await wait(1500);
+    const wb2 = new ExcelJS.Workbook(); await wb2.xlsx.readFile(xl);
+    const acc = []; wb2.getWorksheet('Accounts').eachRow(r => acc.push([r.getCell(1).value, r.getCell(14).value]));
+    const sp = []; wb2.getWorksheet('Spending').eachRow(r => sp.push([r.getCell(2).value, r.getCell(8).value]));
+    if (!acc.some(r => r[0] === 'Dubai wallet' && r[1] === 'AED')) problems.push('layout import did not add the AED wallet: ' + JSON.stringify(acc.slice(0, 12)));
+    if (!acc.some(r => r[0] && r[0] instanceof Date) && !acc.some(r => String(r[0]).includes('Sample savings'))) problems.push('accounts tab looks empty');
+    if (!sp.some(r => r[0] === 'Dubai taxi' && r[1] === 'AED')) problems.push('layout import did not add the taxi in AED');
+    if (wb2.getWorksheet('Categories').getCell('L3').value !== 90) problems.push('layout import changed the USD rate although limits were set: ' + wb2.getWorksheet('Categories').getCell('L3').value);
+    const tr = flat(await js(`document.getElementById('moves')?document.getElementById('moves').innerText:''`));
+    if (!/Dubai wallet/.test(tr)) problems.push('transfer to the wallet not shown on Accounts');
   }
   const bk = path.join(FOLDER, 'Finance Tracker backup.ftbackup');
   if (!fs.existsSync(bk)) problems.push('backup file was not saved');

@@ -188,8 +188,8 @@ main{padding:22px 30px 40px;max-width:1340px;width:100%}
 .f select:disabled{opacity:.55}
 select option{background:var(--panel);color:var(--ink)}
 .amount{position:relative}
-.amount span{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--ink3);font-weight:600}
-.amount input{padding-left:30px;font-size:20px;font-weight:600;height:52px}
+.amount select{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:auto;height:40px;min-height:0;padding:0 26px 0 10px;border:0;border-radius:8px;background-color:var(--soft,rgba(127,127,127,.12));color:var(--ink2);font-weight:600;font-size:14px}
+.amount input{padding-left:96px;font-size:20px;font-weight:600;height:52px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chip{border:1px solid var(--line);background:var(--panel);border-radius:20px;padding:0 12px;min-height:34px;font-size:13.5px;cursor:pointer;color:var(--ink2)}
 .chip[aria-pressed=true]{background:var(--teal-soft);border-color:var(--teal);color:var(--teal-ink);font-weight:600}
@@ -213,6 +213,7 @@ select option{background:var(--panel);color:var(--ink)}
 .toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,20px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s,transform .2s;z-index:120;box-shadow:0 10px 30px -10px rgb(0 0 0/.4);max-width:min(92vw,480px);pointer-events:none}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 /* settings */
+h3.sub{font-size:14px;font-weight:600;margin:20px 0 4px;color:var(--ink2)}
 .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:center;padding:13px 0;border-top:1px solid var(--line2)}
 .set:first-of-type{border-top:0}
 .set b{font-weight:600;font-size:14.5px}
@@ -553,7 +554,7 @@ dialog.wide{width:min(94vw,620px)}
       <button type="button" data-t="inv" aria-pressed="false">Investment</button>
      </div>
      <div class="fgrid">
-      <div class="f wide"><label for="amt">Amount</label><div class="amount"><span>₹</span><input id="amt" inputmode="decimal" autocomplete="off" placeholder="0"></div><div class="err" id="amt-err"></div></div>
+      <div class="f wide"><label for="amt">Amount</label><div class="amount"><select id="ecur" aria-label="Currency"></select><input id="amt" inputmode="decimal" autocomplete="off" placeholder="0"></div><div class="err" id="amt-err"></div></div>
       <div class="f wide" id="f-desc"><label for="desc">What was it for</label><input id="desc" autocomplete="off" placeholder="Swiggy dinner, petrol, movie tickets" maxlength="120"></div>
       <div class="f"><label for="date">Date</label><input id="date" type="date"></div>
       <div class="f" id="f-cat"><label for="cat">Category</label><select id="cat"></select></div>
@@ -582,7 +583,9 @@ dialog.wide{width:min(94vw,620px)}
     <div class="panel">
      <h2>Add a bank or card statement</h2>
      <p class="sub">CSV, Excel or PDF from your bank's website or email. The file is read on this device and is never saved anywhere.</p>
-     <div class="f"><label for="sacct">This statement is from</label><select id="sacct"></select></div>
+     <div class="f"><label for="skind">Kind of statement</label><select id="skind"><option value="bank">Savings or current account, including its debit card</option><option value="card">Credit card</option></select></div>
+     <div class="f" id="sacctf"><label for="sacct">Which account</label><select id="sacct"></select></div>
+     <div class="f" id="snewf" hidden><label for="snew">Name the new account</label><div class="amount"><select id="snewcur" aria-label="Currency of the new account"></select><input id="snew" maxlength="40" autocomplete="off" placeholder="For example, Main savings"></div></div>
      <label class="drop" id="drop" for="sfile"><svg aria-hidden="true"><use href="#i-up"/></svg><b>Choose a statement</b><span>or drop the file here</span></label>
      <input type="file" id="sfile" accept=".csv,.txt,.xlsx,.pdf" hidden>
      <div id="sstatus"></div>
@@ -590,9 +593,9 @@ dialog.wide{width:min(94vw,620px)}
     <div class="panel">
      <h2>How it works</h2><p class="sub">Nothing is added until you press Add</p>
      <ol class="steps">
-      <li>Pick the account the statement belongs to and choose the file.</li>
+      <li>Pick the kind of statement and the account it belongs to, then choose the file.</li>
       <li>Check each line. Categories are suggested, and anything you already logged is switched off.</li>
-      <li>Press Add, and the lines you kept are saved as spending and income.</li>
+      <li>Press Add. Spending, income, investments, card bills and moves between your accounts go to the right places, and your dashboard and monthly summary update straight away.</li>
      </ol>
      <h3>Earlier imports</h3>
      <div id="shist"></div>
@@ -654,6 +657,11 @@ dialog.wide{width:min(94vw,620px)}
       <span class="flab">Festival themes</span>
       <div class="themes" id="th-fest"></div>
       <div class="set"><b>Change with the festival season</b><small id="autonote">Switches to a festival theme during the festival, then back to your colours.</small><button class="sw ctl" type="button" role="switch" id="s-auto" aria-label="Change with the festival season"></button></div>
+     </div>
+     <div class="panel">
+      <h2>Currency</h2><p class="sub">Each account and entry keeps its own currency. Totals are shown in your main currency.</p>
+      <div id="cursum"></div>
+      <div class="actions"><button class="btn" type="button" id="c-edit"><svg><use href="#i-gear"/></svg>Change currency and rates</button></div>
      </div>
      <div class="panel">
       <h2>Backup and Excel copy</h2><p class="sub">A folder where Finance Tracker keeps an encrypted backup and an Excel copy</p>
