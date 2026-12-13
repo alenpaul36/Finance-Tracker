@@ -1,0 +1,5 @@
+{
+  "_comment": "Example only. Finance Tracker asks for these two values on its first screen and keeps them encrypted on your computer. Do not commit real values; config/google-oauth.json is git-ignored.",
+  "client_id": "YOUR-CLIENT-ID.apps.googleusercontent.com",
+  "client_secret": "YOUR-CLIENT-SECRET"
+}

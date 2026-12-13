@@ -1,0 +1,71 @@
+{
+  "name": "finance-tracker",
+  "productName": "Finance Tracker",
+  "version": "1.0.0",
+  "description": "Personal finance tracker for Windows that keeps your data in your own Google Sheet",
+  "main": "src/main.js",
+  "author": "Finance Tracker",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "vendor": "node scripts/copy-vendor.js",
+    "test": "node --test test/unit/*.test.js",
+    "smoke": "npm run vendor && electron test/smoke.js smoke-out",
+    "dist:dir": "npm run vendor && electron-builder --win dir --x64",
+    "dist": "npm run dist:dir && node scripts/build-installer.js"
+  },
+  "devDependencies": {
+    "@fontsource/onest": "5.3.2",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "exceljs": "4.4.0",
+    "pdfjs-dist": "3.11.174"
+  },
+  "build": {
+    "appId": "com.financetracker.desktop",
+    "productName": "Finance Tracker",
+    "copyright": "Copyright © 2026 Finance Tracker",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "app/**/*",
+      "build/icon.png",
+      "package.json",
+      "!**/*.map"
+    ],
+    "asar": true,
+    "electronLanguages": [
+      "en-US",
+      "en-GB"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "legalTrademarks": "",
+      "signAndEditExecutable": true,
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "loadBrowserProcessSpecificV8Snapshot": false,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "npmRebuild": false,
+    "publish": null
+  }
+}

@@ -1,0 +1,27 @@
+# Dependencies and build output
+node_modules/
+dist/
+app/vendor/
+smoke-out/
+
+# Never commit Google OAuth credentials or tokens
+config/google-oauth.json
+client_secret*.json
+*.token
+*.bin
+.env
+.env.*
+
+# Personal data: statements, exports and spreadsheets
+*.xlsx
+*.xls
+*.csv
+*.pdf
+!test/fixtures/*.csv
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
