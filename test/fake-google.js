@@ -22,7 +22,7 @@ class FakeGoogle {
     this.client = null; this.user = null; this.files = new Map(); this.n = 0; this.calls = [];
     this.today = new Date(); this.today.setHours(0, 0, 0, 0);
   }
-  status() { return { configured: !!this.client, signedIn: !!this.user, user: this.user }; }
+  status() { return { configured: !!this.client, builtIn: false, custom: !!this.client, signedIn: !!this.user, user: this.user }; }
   setClient({ id, secret }) {
     if (!CLIENT_ID_RE.test(String(id).trim())) throw Object.assign(new Error('bad id'), { code: 'bad_client_id' });
     if (!CLIENT_SECRET_RE.test(String(secret).trim())) throw Object.assign(new Error('bad secret'), { code: 'bad_client_secret' });

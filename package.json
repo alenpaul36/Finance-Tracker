@@ -11,8 +11,9 @@
     "vendor": "node scripts/copy-vendor.js",
     "test": "node --test test/unit/*.test.js",
     "smoke": "npm run vendor && electron test/smoke.js smoke-out",
-    "dist:dir": "npm run vendor && electron-builder --win dir --x64",
-    "dist": "npm run dist:dir && node scripts/build-installer.js"
+    "dist:dir": "npm run vendor && npm run oauth-config && electron-builder --win dir --x64",
+    "dist": "npm run dist:dir && node scripts/build-installer.js",
+    "oauth-config": "node scripts/write-oauth-config.js"
   },
   "devDependencies": {
     "@fontsource/onest": "5.3.2",

@@ -6,6 +6,7 @@ smoke-out/
 
 # Never commit Google OAuth credentials or tokens
 config/google-oauth.json
+src/oauth-client.json
 client_secret*.json
 *.token
 *.bin

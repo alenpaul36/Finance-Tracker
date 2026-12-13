@@ -95,6 +95,8 @@ function serveApp() {
 
 function lockDownSession() {
   const s = session.defaultSession;
+  // No spell checker: it would download dictionaries from Google in the background.
+  s.setSpellCheckerEnabled(false);
   s.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   s.setPermissionCheckHandler(() => false);
   s.setDevicePermissionHandler(() => false);
@@ -128,6 +130,15 @@ app.on('web-contents-created', (_e, wc) => {
   wc.on('will-redirect', (e, url) => { if (!url.startsWith(APP_ORIGIN + '/')) e.preventDefault(); });
 });
 
+// The Google OAuth client written at build time by scripts/write-oauth-config.js.
+// Missing in a build made without one: the app then asks for a client on its first screen.
+function loadBuiltInClient() {
+  try {
+    const c = JSON.parse(fs.readFileSync(path.join(__dirname, 'oauth-client.json'), 'utf8'));
+    return { id: c.client_id, secret: c.client_secret };
+  } catch { return null; }
+}
+
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null);
   lockDownSession();
@@ -137,6 +148,7 @@ app.whenReady().then(() => {
     openExternal: url => shell.openExternal(url),
     fetchImpl: (url, opts) => net.fetch(url, opts),
     timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    builtInClient: loadBuiltInClient(),
   });
   registerIpc();
   createWindow();

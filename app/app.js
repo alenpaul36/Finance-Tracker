@@ -191,8 +191,8 @@ async function scrWelcome(msg){
  <button class="gbtn" type="button" id="gin"><svg><use href="#g-logo"/></svg><span>Continue with Google</span></button>
  <div class="err" id="aerr" style="margin-top:12px">${esc(msg||'')}</div>
  <div class="note"><svg><use href="#i-shield"/></svg><div>Google opens in your web browser. Your accounts are kept encrypted in a private file in your Google Drive, and your entries go to a Google Sheet that Finance Tracker creates for you.</div></div>
- <div class="row2"><button class="lk" type="button" id="gcancel" hidden>Cancel sign-in</button><button class="lk" type="button" id="gsetup">Change Google client settings</button></div>`;
- $('#gsetup').onclick=()=>scrSetup();
+ <div class="row2"><button class="lk" type="button" id="gcancel" hidden>Cancel sign-in</button>${st.builtIn&&!st.custom?'':`<button class="lk" type="button" id="gsetup">${st.builtIn?'Use the built-in Google sign-in':'Change Google client settings'}</button>`}</div>`;
+ const gs=$('#gsetup');if(gs)gs.onclick=st.builtIn?async()=>{try{await nat(NATIVE.clearClient())}catch{}scrWelcome()}:()=>scrSetup();
  $('#gcancel').onclick=()=>NATIVE.cancelSignIn().catch(()=>{});
  $('#gin').onclick=async()=>{
   const b=$('#gin');b.disabled=true;b.lastChild.textContent='Finish signing in in your browser…';$('#aerr').textContent='';$('#gcancel').hidden=false;

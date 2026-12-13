@@ -23,14 +23,17 @@ const CLIENT_ID_RE = /^[0-9]{6,30}-[a-z0-9]{10,64}\.apps\.googleusercontent\.com
 const CLIENT_SECRET_RE = /^[A-Za-z0-9_-]{10,100}$/;
 const ID_RE = /^[A-Za-z0-9_-]{20,80}$/;
 
+const validClient = c => (c && CLIENT_ID_RE.test(String(c.id)) && CLIENT_SECRET_RE.test(String(c.secret)) ? { id: String(c.id), secret: String(c.secret) } : null);
 const err = (code, message, extra) => Object.assign({ code, message: message ? String(message).slice(0, 300) : '' }, extra || {});
 const b64url = buf => Buffer.from(buf).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 class Google {
   // store: {read(name) -> string|null, write(name, string), remove(name)}; encrypted by the caller.
   // openExternal(url): opens the system browser.
-  constructor({ store, openExternal, fetchImpl, timeZone }) {
+  // builtInClient: {id, secret} baked in at build time (see scripts/write-oauth-config.js), or null.
+  constructor({ store, openExternal, fetchImpl, timeZone, builtInClient }) {
     this.store = store;
+    this.builtIn = validClient(builtInClient);
     this.openExternal = openExternal;
     this.fetch = fetchImpl || globalThis.fetch;
     this.timeZone = timeZone || 'Asia/Kolkata';
@@ -40,13 +43,11 @@ class Google {
   }
 
   // ---------- client settings ----------
-  client() {
-    try {
-      const c = JSON.parse(this.store.read('client') || 'null');
-      if (c && CLIENT_ID_RE.test(c.id) && CLIENT_SECRET_RE.test(c.secret)) return c;
-    } catch { /* fall through */ }
-    return null;
+  // A client the user entered on this computer wins; otherwise the one built into the app.
+  customClient() {
+    try { return validClient(JSON.parse(this.store.read('client') || 'null')); } catch { return null; }
   }
+  client() { return this.customClient() || this.builtIn; }
   setClient({ id, secret }) {
     id = String(id || '').trim();
     secret = String(secret || '').trim();
@@ -58,7 +59,7 @@ class Google {
   }
   clearClient() { this.forget(); this.store.remove('client'); return true; }
   status() {
-    return { configured: !!this.client(), signedIn: !!this.store.read('refresh'), user: this.user };
+    return { configured: !!this.client(), builtIn: !!this.builtIn, custom: !!this.customClient(), signedIn: !!this.store.read('refresh'), user: this.user };
   }
 
   // ---------- sign-in (OAuth 2.0 for desktop apps: system browser, loopback redirect, PKCE) ----------

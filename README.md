@@ -11,7 +11,7 @@ A Windows desktop app for tracking spending, income, investments, credit cards a
 - [Features](#features)
 - [How your data is stored](#how-your-data-is-stored)
 - [Install](#install)
-- [Set up Google sign-in](#set-up-google-sign-in-one-time)
+- [Google sign-in](#google-sign-in)
 - [Build from source](#build-from-source)
 - [Security](#security)
 - [Windows SmartScreen and antivirus](#windows-smartscreen-and-antivirus)
@@ -44,7 +44,7 @@ A Windows desktop app for tracking spending, income, investments, credit cards a
 1. **First sign-in:** the app creates a new Google Sheet called "Finance Tracker (your account name)" in your Drive. It has the Spending, Income, Investments, Credit card, Accounts, Categories and How to use tabs, with formulas, dropdowns and date pickers already set up. You don't need to pick or prepare a sheet.
 2. **Existing data (optional):** in Settings, choose **Bring in an Excel or CSV file** to copy rows from an existing workbook into the new sheet. The original file is not changed or uploaded.
 3. **App accounts:** the list of app accounts and their password checks are kept, encrypted, in a file called "Finance Tracker app data" in your Drive.
-4. **On this computer:** only the Google sign-in and the Google client settings, encrypted with Windows DPAPI (Electron `safeStorage`) under `%APPDATA%\Finance Tracker`.
+4. **On this computer:** only the Google sign-in (and a Google client, if you entered your own), encrypted with Windows DPAPI (Electron `safeStorage`) under `%APPDATA%\Finance Tracker`.
 
 The app asks Google only for the `drive.file` permission, which means it can see **only the files it created**. It cannot read anything else in your Drive.
 
@@ -55,38 +55,64 @@ The app asks Google only for the `drive.file` permission, which means it can see
 1. Download `Finance Tracker Setup 1.0.0.exe` from the [Releases](../../releases) page.
 2. Double-click it. If Windows shows **Windows protected your PC**, choose **More info**, then **Run anyway** (see [why](#windows-smartscreen-and-antivirus)).
 3. Click through the installer. It installs for your Windows account only, needs no administrator rights, and adds Start menu and desktop shortcuts.
-4. Open Finance Tracker and follow the setup screen below.
+4. Open Finance Tracker and choose **Continue with Google** (see [Google sign-in](#google-sign-in)).
 
 To uninstall, use **Settings > Apps > Installed apps > Finance Tracker > Uninstall**. The uninstaller asks whether to also remove the saved sign-in. Your sheet in Google Drive is never touched.
 
-## Set up Google sign-in (one time)
+## Google sign-in
 
-Finance Tracker signs in with a Google OAuth client that **you** create in your own Google Cloud project, so no one else's app ever holds access to your Drive. This takes about ten minutes and costs nothing.
+**For people using a release build:** there is nothing to set up. Open the app, choose **Continue with Google**, pick your account in the browser and allow access. The app creates your tracker sheet and you're in.
 
-1. Open the [Google Cloud console](https://console.cloud.google.com/) and sign in with the Google account you'll use for Finance Tracker.
-2. Create a project: open the project picker at the top, choose **New project**, name it `Finance Tracker`, and click **Create**. Make sure it is selected.
-3. Turn on the two APIs: go to **APIs & Services > Library**, search for **Google Sheets API** and click **Enable**, then do the same for **Google Drive API**.
-4. Open **Google Auth Platform** (search for it in the top bar) and click **Get started**:
+**For the app's owner:** the release build signs in through one Google OAuth client that you create once in your own Google Cloud project. GitHub Actions builds that client into the installer from two repository secrets, so it is never committed.
+
+### 1. Create the Google client (once, about ten minutes)
+
+1. Open the [Google Cloud console](https://console.cloud.google.com/) and create a project named `Finance Tracker`.
+2. Go to **APIs & Services > Library** and enable the **Google Sheets API** and the **Google Drive API**.
+3. Open **Google Auth Platform** and click **Get started**:
    - App name: `Finance Tracker`. User support email: your email.
    - Audience: **External**.
    - Contact email: your email.
    - Read and accept Google's user data policy, then click **Create**.
    - Don't upload a logo. A logo makes Google review the app before it can be used.
-5. Go to **Data access > Add or remove scopes** and add these four, then **Update** and **Save**:
+4. Go to **Data access > Add or remove scopes** and add these four, then **Update** and **Save**:
    - `openid`
    - `.../auth/userinfo.email`
    - `.../auth/userinfo.profile`
    - `.../auth/drive.file`
-6. Go to **Audience** and click **Publish app**, then **Confirm**. While an app is in Testing, Google ends its sign-ins after 7 days. Because every scope above is non-sensitive, publishing needs no Google review.
-7. Go to **Clients > Create client**. Choose application type **Desktop app**, name it `Finance Tracker desktop`, and click **Create**.
-8. Copy the **Client ID** and **Client secret** from the dialog. You can also download the JSON, but keep it out of any Git repository.
-9. Open Finance Tracker, paste both values into the setup screen, and click **Save**. Then choose **Sign in with Google**. Your browser opens. Pick your account and allow access. Then go back to the app.
+5. Go to **Audience** and click **Publish app**. While an app is in Testing, only listed test users can sign in and their sign-ins end after 7 days. These four scopes are all non-sensitive, so publishing needs no Google review.
+6. Go to **Clients > Create client**, choose **Desktop app**, name it `Finance Tracker desktop` and click **Create**. Keep the dialog open for the next step. If you download the JSON, keep it out of any Git repository.
 
-The app saves both values encrypted on your computer. To change them later, open **Change Google client settings** on the sign-in screen.
+### 2. Add it to the repository
 
-If Google shows **Google hasn't verified this app**, it is your own app: choose **Advanced**, then **Go to Finance Tracker**.
+1. In this repository on GitHub, open **Settings > Secrets and variables > Actions**.
+2. Add a repository secret named `FT_GOOGLE_CLIENT_ID` with the client ID.
+3. Add a repository secret named `FT_GOOGLE_CLIENT_SECRET` with the client secret.
 
-`config/google-oauth.example.json` shows the two values the app needs. The app doesn't read a config file, and `config/google-oauth.json` and `client_secret*.json` are git-ignored so a real one is never committed.
+### 3. Release
+
+Push a version tag that matches `version` in `package.json`, for example:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The **Release** workflow (`.github/workflows/release.yml`) runs the tests, builds the installer on Windows with the client built in, and attaches it to a GitHub release with its SHA-256. You can also run it by hand from the **Actions** tab, which keeps the installer as a build artifact for 7 days.
+
+### Builds without a built-in client
+
+A build made without the two values, for example a plain `npm run dist` on your own computer, asks for a client ID and secret on its first screen instead and keeps them encrypted on that computer. A client entered there takes priority over the built-in one, and **Use the built-in Google sign-in** on the sign-in screen goes back to it.
+
+To build with the client locally, set the two values before building (PowerShell shown):
+
+```powershell
+$env:FT_GOOGLE_CLIENT_ID = "<client id>"
+$env:FT_GOOGLE_CLIENT_SECRET = "<client secret>"
+npm run dist
+```
+
+The build writes them to `src/oauth-client.json`, which is git-ignored, and never prints them. `config/google-oauth.example.json` shows the shape of the two values.
 
 ## Build from source
 
@@ -132,7 +158,7 @@ An earlier review of this app against OWASP ASVS 5.0, the OWASP Top 10 (2021), I
 **Known limits**
 - The installer and app are not code-signed yet (see below).
 - Anyone who can sign in to your Windows account can open the app while you are signed in to Google. Use a Windows password and lock your screen.
-- The Google client secret of a desktop app is not truly secret by Google's own design. PKCE and the loopback redirect protect the sign-in.
+- The Google client secret of a desktop app ships inside the app, so anyone who has the installer can read it. Google's own guidance for installed apps treats it as not secret. PKCE, the loopback redirect and each user's own consent protect the sign-in, and the client can only reach files that each signed-in user's own copy of the app created. It is kept out of the repository and passed to the build as GitHub secrets.
 
 ## Windows SmartScreen and antivirus
 
@@ -171,7 +197,8 @@ src/preload.js       the small bridge the page may call
 src/google.js        Google sign-in and the allow-listed Sheets and Drive operations
 src/tracker-template.js  the tabs, formulas and formatting of a new tracker sheet
 build/               icon, installer sidebar image and installer.nsi
-scripts/             vendor copy and installer build scripts
+scripts/             vendor copy, built-in sign-in client and installer build scripts
+.github/workflows/   the Release workflow that builds and publishes the installer
 test/unit/           unit tests (npm test)
 test/smoke.js        end-to-end smoke test with sample data (npm run smoke)
 config/              example of the Google client values (never real ones)

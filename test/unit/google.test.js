@@ -36,7 +36,7 @@ test('setClient rejects bad values and stores good ones', () => {
   assert.throws(() => g.setClient({ id: 'nope', secret: 'GOCSPX-sample_secret' }), { code: 'bad_client_id' });
   assert.throws(() => g.setClient({ id: '123456789-abcdefghijklmnop.apps.googleusercontent.com', secret: 'bad secret!' }), { code: 'bad_client_secret' });
   g.setClient({ id: ' 123456789-abcdefghijklmnop.apps.googleusercontent.com ', secret: 'GOCSPX-sample_secret' });
-  assert.deepStrictEqual(g.status(), { configured: true, signedIn: false, user: null });
+  assert.deepStrictEqual(g.status(), { configured: true, builtIn: false, custom: true, signedIn: false, user: null });
 });
 
 test('driveQuery rebuilds only known shapes and escapes quotes', () => {
