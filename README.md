@@ -51,28 +51,5 @@
 
 Lose both your Windows sign-in and the recovery key, and nobody can open the data, including you.
 
-## Updates
-
-When a new version is published here, the app shows **Version X is ready to install** a few seconds after it opens. Choose **Install now** and it downloads the update, checks it, closes, updates and opens again. Choose **Later** to keep working; **Settings > Updates** offers it again and has **Check for updates**. Your data stays as it is.
-
-Only a published release reaches the app: pushing code changes nothing on anyone's PC. To stop the check when the app opens, switch off **Check when the app opens** in **Settings > Updates**.
-
-Versions before 1.5.0 have no update check, so install 1.5.0 by hand once.
-
-### Publishing a new version
-
-1. Raise `version` in `package.json` (for example to `1.6.0`) and run `npm run dist`.
-2. On GitHub, open **Releases > Draft a new release**, create the tag `v1.6.0`, and attach both `dist/Finance-Tracker-Setup-1.6.0.exe` and `dist/latest.yml`.
-3. Press **Publish release**. A draft or a pre-release is not offered to the app.
-
-The tag must be `v` plus the version, and the file names must stay as the build writes them.
-
-**Keep your GitHub account safe.** Anyone who can publish a release on this repo can publish an update, so turn on two-factor sign-in for the account. The app downloads only from this repo's releases over HTTPS and refuses a file whose SHA-512 doesn't match `latest.yml`. The update installer isn't code-signed, so an antivirus may still look at it closely.
-
-## Uninstall
-
-Open **Start > Finance Tracker > Uninstall Finance Tracker**. It asks whether to delete your data too; the default keeps it. Your backup folder is never touched.
-
 ## More
-
 [Technical notes](docs/TECHNICAL.md) cover how the data is stored, security, how updates are checked, building from source, testing and the code layout.
