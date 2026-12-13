@@ -3,6 +3,8 @@ const { app, BrowserWindow, ipcMain, protocol, shell, session, safeStorage, Menu
 const path = require('path');
 const fs = require('fs');
 const { Store } = require('./store');
+const { Updater } = require('./updater');
+const { fetchRates } = require('./rates');
 
 const APP_ORIGIN = 'app://ft';
 const APP_DIR = path.join(__dirname, '..', 'app');
@@ -43,6 +45,7 @@ function safeExternal(url) {
 
 let win = null;
 let store = null;
+let updater = null;
 
 function createWindow() {
   win = new BrowserWindow({
@@ -93,7 +96,9 @@ function lockDownSession() {
   s.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   s.setPermissionCheckHandler(() => false);
   s.setDevicePermissionHandler(() => false);
-  // The page talks only to app://ft. Finance Tracker makes no network requests at all.
+  // The page talks only to app://ft. The app goes online only for the update check and, when
+  // asked, exchange rates; each runs in a session of its own that reaches one fixed set of hosts
+  // (src/online.js).
   s.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, cb) => cb({ cancel: true }));
   s.on('will-download', e => e.preventDefault());
 }
@@ -160,6 +165,11 @@ function registerIpc() {
   });
   h('ft:call', (id, op, input) => store.call(str(id), str(op), input));
   h('app:version', () => app.getVersion());
+  h('rates:fetch', () => fetchRates());
+  h('up:info', () => updater.info());
+  h('up:check', () => updater.check());
+  h('up:install', v => updater.install(str(v)));
+  h('up:checkOnStart', on => updater.setCheckOnStart(on === true));
   h('app:openExternal', url => safeExternal(String(url)));
 }
 
@@ -179,6 +189,11 @@ app.whenReady().then(() => {
   // The Google version kept a sign-in here. This version has no Google sign-in, so remove it.
   try { fs.rmSync(path.join(app.getPath('userData'), 'secure'), { recursive: true, force: true }); } catch { /* none */ }
   store = new Store({ dir: path.join(app.getPath('userData'), 'data'), protect });
+  updater = new Updater({
+    dir: app.getPath('userData'),
+    onProgress: p => { if (win && !win.isDestroyed()) win.webContents.send('up:progress', p); },
+    beforeInstall: () => { try { if (store && store.key) store.flush(); } catch { /* best effort */ } },
+  });
   registerIpc();
   createWindow();
 });

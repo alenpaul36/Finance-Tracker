@@ -30,10 +30,23 @@ The app is built to keep your data on your own computer and to give an attacker 
 
 **The app window**
 - The page runs in a sandboxed renderer with context isolation and no Node.js access, served from a private `app://` scheme with a strict Content Security Policy.
-- The app makes no network requests at all: every web request from the window is blocked, and Chromium's background update checks are switched off.
+- The app window makes no network requests: every web request from it is blocked, and Chromium's background update checks and spell-check downloads are switched off. The app's only connections are the update check and exchange rates described below, which run in the main process.
 - Permissions (camera, location and so on), downloads, new windows and navigation away from the app are blocked. Links open in your browser only for github.com.
 - Only a short allow-list of operations can be called from the page, with input checks on every one.
 - Electron fuses: `RunAsNode` off, `NODE_OPTIONS` and `--inspect` off, ASAR integrity on, load app only from ASAR, cookie encryption on.
+
+**Updates** (`src/updater.js`)
+- The app asks `github.com/alenpaul36/Finance-Tracker/releases/latest/download/latest.yml` whether a newer version is published, once when it opens (unless switched off in Settings) and when you press **Check for updates**. GitHub's "latest" link skips drafts and pre-releases.
+- The check runs in its own session with no cookies or cache. Every address, redirects included, must be HTTPS on `github.com` or GitHub's download hosts; anything else is stopped before it is followed.
+- `latest.yml` must name a higher version and an installer called `Finance-Tracker-Setup-<version>.exe`. Nothing downloads until you press **Install now**.
+- The downloaded installer must match the size and SHA-512 in `latest.yml`, or it is refused and not kept. It then runs silently (`/S /RELAUNCH`), waits for the app to close, installs over it and opens it again. Data in `%APPDATA%\Finance Tracker` isn't touched.
+- Trust rests on the GitHub account that publishes releases, so protect it with two-factor sign-in. There is no separate release signature.
+
+**Exchange rates** (`src/rates.js`)
+- Only on **Refresh rates**, or once a day when the app opens if **Refresh rates once a day** is on (off by default).
+- One request: `https://api.frankfurter.dev/v1/latest?base=USD&symbols=EUR,INR`, in a session of its own that can reach that host only. It carries nothing about the user. Frankfurter serves the European Central Bank's daily reference rates.
+- Rupees per dollar and per euro come from the answer, which must be in range; the dirham is worked out from the dollar at its fixed 3.6725. Each rate shows its source and date. A failed or odd answer leaves the rates as they were.
+- A rate typed in **Change currency and rates** is marked as typed by you. The daily refresh leaves it alone; the button replaces it.
 
 **Self-assessment summary**
 
@@ -52,7 +65,7 @@ This installer is **not code-signed**, because signing needs a paid certificate.
 - **SmartScreen:** "Windows protected your PC". Choose **More info**, then **Run anyway**.
 - **Antivirus (for example Bitdefender):** a warning or quarantine based on the file's reputation, not on anything the app does.
 
-The build avoids what usually triggers these false positives: no packers or obfuscation, no self-updater that downloads code, no network access, no admin rights, no services or drivers, a per-user install, and full version and publisher information in both files. That lowers the risk but cannot guarantee that every antivirus accepts an unsigned file.
+The build avoids what usually triggers these false positives: no packers or obfuscation, no background downloads, no admin rights, no services or drivers, a per-user install, and full version and publisher information in both files. That lowers the risk but cannot guarantee that every antivirus accepts an unsigned file.
 
 The real fixes:
 
@@ -68,7 +81,7 @@ You need [Node.js](https://nodejs.org/) 20 or newer and, for the installer, [NSI
 npm ci                # install pinned dependencies
 npm test              # unit tests
 npm start             # run the app from source
-npm run dist          # build dist/win-unpacked and "dist/Finance Tracker Setup <version>.exe"
+npm run dist          # build dist/win-unpacked, dist/Finance-Tracker-Setup-<version>.exe and dist/latest.yml
 ```
 
 `npm run dist` works on Windows, macOS or Linux and needs no Wine. If `makensis` isn't on your PATH, set the `MAKENSIS` environment variable to its full path.
@@ -76,6 +89,8 @@ npm run dist          # build dist/win-unpacked and "dist/Finance Tracker Setup 
 `npm run smoke` runs the whole app with sample data in a temporary folder (setup, recovery key, entries, currencies, bank and card statements, Excel imports, the Excel copy, restore) and saves screenshots to `smoke-out/`. On Linux it needs a display, for example `xvfb-run -a npm run smoke`. Windows data protection isn't available on Linux, so the smoke test stands in a test version of it.
 
 `node test/qa/run.js A <folder>` then `B <folder>` run the full QA check on the packaged app (`dist/linux-unpacked`, built with `npx electron-builder --linux dir`): first start, recovery key, folder, statements, entries, limits, card, transfers, currencies, themes, the Excel copy, restart, a new computer, backup restore, Excel import and the delete options. It needs a desktop session with a keyring and `xdotool`, for example `dbus-run-session -- xvfb-run -a`, and writes `results-A.json`, `results-B.json` and screenshots. All statements it uses are made up.
+
+`node test/qa/run.js U <folder>` checks updates and exchange rates against a made-up feed on 127.0.0.1. For updates: the prompt on start, Later, Install now with download and checksum, refusals of a bad checksum, a wrong-form file, a redirect elsewhere and older versions, the start-check switch, and that nothing else is contacted. For rates: nothing is fetched unless asked, Refresh rates with date and source, a service that's down or sends odd data, a rate typed by hand, and the daily refresh. Installing itself can only be tested on Windows.
 
 `npx electron test/demo.js demo-out` records the frames for `docs/demo.gif` from the real app with made-up data; the comment at the top of `test/demo.js` gives the ffmpeg command that turns them into the GIF.
 
@@ -103,6 +118,9 @@ app/xlsx-charts.js   the charts on the Excel copy's Dashboard
 src/main.js          Electron main process: window, app:// scheme, security settings, IPC
 src/preload.js       the small bridge the page may call
 src/store.js         the encrypted data file, recovery key, backup and Excel copy
+src/updater.js       the update check, download and checksum
+src/rates.js         exchange rates from the European Central Bank, through Frankfurter
+src/online.js        the app's only way online: GET requests to a fixed list of hosts
 src/book.js          the tracker's tabs and the figures worked out from them
 src/tracker-template.js  the tabs and starting rows of a new tracker
 build/               icon, installer sidebar image and installer.nsi

@@ -133,6 +133,8 @@ main{padding:22px 30px 40px;max-width:1340px;width:100%}
 .big b{font-size:28px;font-weight:650;letter-spacing:-.02em}
 .big span{color:var(--ink3);font-size:13px}
 .meter{position:relative;height:12px;background:var(--line2);border-radius:7px;margin:2px 0 6px}
+.uprog{height:8px;background:var(--line2);border-radius:5px;margin:12px 0 4px;overflow:hidden}
+.uprog i{display:block;height:100%;width:0;background:var(--teal);border-radius:5px;transition:width .2s}
 .meter i{position:absolute;inset:0 auto 0 0;border-radius:7px;background:var(--teal)}
 .meter i.over{background:var(--coral)}
 .meter u{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--ink2);border-radius:1px}
@@ -638,12 +640,20 @@ dialog.wide{width:min(94vw,620px)}
      <div class="panel">
       <h2>Currency</h2><p class="sub">Each account and entry keeps its own currency. Totals are shown in your main currency.</p>
       <div id="cursum"></div>
-      <div class="actions"><button class="btn" type="button" id="c-edit"><svg><use href="#i-gear"/></svg>Change currency and rates</button></div>
+      <div class="set"><b>Refresh rates once a day</b><small>When you open the app, if the rates weren't refreshed today. Rates you typed yourself are left as they are.</small><button class="sw ctl" type="button" role="switch" id="r-auto" aria-label="Refresh rates once a day"></button></div>
+      <div class="actions"><button class="btn" type="button" id="r-now"><svg><use href="#i-up"/></svg>Refresh rates</button><button class="btn" type="button" id="c-edit"><svg><use href="#i-gear"/></svg>Change currency and rates</button></div>
      </div>
      <div class="panel">
       <h2>Backup and Excel copy</h2><p class="sub">A folder where Finance Tracker keeps an encrypted backup and an Excel copy</p>
       <div id="bsum"></div>
       <div class="actions"><button class="btn" type="button" id="b-folder"><svg><use href="#i-up"/></svg>Choose a folder</button><button class="btn" type="button" id="b-excel" hidden><svg><use href="#i-sheet"/></svg>Save Excel copy now</button><button class="btn" type="button" id="b-open" hidden><svg><use href="#i-ext"/></svg>Open the folder</button><button class="lk" type="button" id="b-stop" hidden>Stop saving to this folder</button></div>
+     </div>
+     <div class="panel" id="up-panel" hidden>
+      <h2>Updates</h2><p class="sub">New versions come from this app's releases on GitHub. Nothing installs until you choose Install now.</p>
+      <div class="kv"><span>This version</span><b id="up-ver"></b></div>
+      <p class="sub" id="up-state" role="status" style="margin-top:8px"></p>
+      <div class="set"><b>Check when the app opens</b><small>Asks GitHub once each time you open the app whether a new version is out</small><button class="sw ctl" type="button" role="switch" id="up-auto" aria-label="Check for updates when the app opens"></button></div>
+      <div class="actions"><button class="btn" type="button" id="up-check"><svg><use href="#i-up"/></svg>Check for updates</button><button class="btn pri" type="button" id="up-go" hidden>Install update</button></div>
      </div>
      <div class="panel">
       <h2>Bring in an Excel or CSV file</h2><p class="sub">Adds the rows of an older spreadsheet, such as your Google Sheet saved as Excel</p>

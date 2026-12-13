@@ -1,7 +1,8 @@
 ; Finance Tracker installer (NSIS 3, Modern UI 2)
 ; Built by scripts/build-installer.js, which passes VERSION, SRC_DIR and OUT_FILE.
 ; Plain per-user install: no admin rights, no services, no drivers,
-; no auto-updater and nothing downloaded at install time.
+; nothing downloaded at install time. The app's own update check runs this
+; installer with /S /RELAUNCH after the user presses Install now.
 
 Unicode true
 SetCompressor /SOLID lzma
@@ -38,7 +39,7 @@ VIAddVersionKey /LANG=1033 "LegalCopyright" "Copyright (c) 2026 ${PUBLISHER}"
 VIAddVersionKey /LANG=1033 "FileDescription" "${APP_NAME} Setup"
 VIAddVersionKey /LANG=1033 "FileVersion" "${VERSION}"
 VIAddVersionKey /LANG=1033 "ProductVersion" "${VERSION}"
-VIAddVersionKey /LANG=1033 "OriginalFilename" "Finance Tracker Setup ${VERSION}.exe"
+VIAddVersionKey /LANG=1033 "OriginalFilename" "Finance-Tracker-Setup-${VERSION}.exe"
 
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
@@ -72,6 +73,7 @@ VIAddVersionKey /LANG=1033 "OriginalFilename" "Finance Tracker Setup ${VERSION}.
 !macro WAIT_CLOSED UN
 Function ${UN}WaitClosed
   IfFileExists "$INSTDIR\${APP_EXE}" 0 done
+  StrCpy $1 0
   retry:
     ClearErrors
     FileOpen $0 "$INSTDIR\${APP_EXE}" a
@@ -79,6 +81,13 @@ Function ${UN}WaitClosed
     FileClose $0
     Goto done
   busy:
+    ; An update started from the app runs silently while the app is closing: wait up to 30 s.
+    IfSilent 0 ask
+    IntOp $1 $1 + 1
+    IntCmp $1 60 ask 0 ask
+    Sleep 500
+    Goto retry
+  ask:
     MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "${APP_NAME} is still open. Close it (and any ${APP_NAME} window in the system tray), then click Retry." /SD IDCANCEL IDRETRY retry
     Abort
   done:
@@ -103,6 +112,8 @@ Section "Install"
   CreateDirectory "${SM_DIR}"
   CreateShortCut "${SM_DIR}\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
   CreateShortCut "${SM_DIR}\Uninstall ${APP_NAME}.lnk" "$INSTDIR\${UNINST_EXE}" "" "$INSTDIR\${UNINST_EXE}" 0
+  ; A silent update leaves the desktop as it is, in case the shortcut was removed on purpose.
+  IfSilent +2
   CreateShortCut "$DESKTOP\${APP_NAME}.lnk" "$INSTDIR\${APP_EXE}" "" "$INSTDIR\${APP_EXE}" 0
 
   WriteRegStr HKCU "Software\${APP_NAME}" "InstallDir" "$INSTDIR"
@@ -118,6 +129,13 @@ Section "Install"
   WriteRegDWORD HKCU "${UNINST_KEY}" "EstimatedSize" "$0"
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${UNINST_KEY}" "NoRepair" 1
+
+  ; Started by the app's update: open Finance Tracker again when done.
+  ${GetParameters} $R0
+  ClearErrors
+  ${GetOptions} $R0 "/RELAUNCH" $R1
+  IfErrors +2
+    Exec '"$INSTDIR\${APP_EXE}"'
 SectionEnd
 
 Section "Uninstall"

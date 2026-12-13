@@ -32,4 +32,12 @@ contextBridge.exposeInMainWorld('ftNative', Object.freeze({
   call: (id, op, input) => inv('ft:call', s(id), s(op), input),
   version: () => inv('app:version'),
   openExternal: url => inv('app:openExternal', s(url)),
+  fetchRates: () => inv('rates:fetch'),
+  updates: Object.freeze({
+    info: () => inv('up:info'),
+    check: () => inv('up:check'),
+    install: version => inv('up:install', s(version)),
+    setCheckOnStart: on => inv('up:checkOnStart', on === true),
+    onProgress: cb => { ipcRenderer.removeAllListeners('up:progress'); ipcRenderer.on('up:progress', (_e, p) => cb({ got: Number(p && p.got) || 0, total: Number(p && p.total) || 0 })); },
+  }),
 }));

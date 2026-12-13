@@ -239,7 +239,7 @@ function enterApp(){
  document.body.classList.toggle('masked',!!v.settings.mask);$('#maskbtn').setAttribute('aria-pressed',!!v.settings.mask);
  S=null;afilter='';
  if(!location.hash||location.hash==='#')location.hash='dashboard';
- route();skeleton(true);load(false);refreshStatus();
+ route();skeleton(true);load(false);refreshStatus();upOnStart();
 }
 function wipe(){
  S=null;imp=null;clearTimeout(xlT);
@@ -332,7 +332,7 @@ async function load(){
   const all=await Promise.all(['Spending!A1:H20000','Income!A1:F20000','Investments!A1:G20000',"'Credit card'!A1:I20000",'Accounts!A1:N20000','Categories!A1:L40'].map(r=>get(r)));
   if(sess!==me)return;
   S=parse(all);clearNotice();
-  buildMonths();fillAcctFilter();render();fillForm();fillStatementAcct();if(view==='preferences')renderCur();
+  buildMonths();fillAcctFilter();render();fillForm();fillStatementAcct();if(view==='preferences')renderCur();ratesOnOpen();
   setSync('ok','Saved on this computer');
  }catch(e){if(sess===me)fail(e)}
  finally{loading=false;$('#refresh').disabled=false}
@@ -1203,17 +1203,48 @@ function renderSettings(){
  if(!sess)return;const st=sess.vault.settings;
  renderThemes();
  swSet('#s-veil',st.veil);swSet('#s-mask',st.mask);
- renderData();renderCur();
+ renderData();renderCur();upRefresh();
  $('#s-rkwhen').textContent=ST&&ST.recoveryCreated?'Made '+fdatey(new Date(ST.recoveryCreated))+'. Making a new one stops the old one working.':'Made when you set up Finance Tracker';
  $('#d-where').textContent='Encrypted on this computer, in your Windows user folder. Windows opens it only when you are signed in to this Windows account.';
  $('#d-list').innerHTML=profiles.map(p=>`<div class="kv"><span style="display:flex;gap:10px;align-items:center">${avatar(p)}<span><b style="color:var(--ink)">${esc(p.name)}</b><small style="display:block;color:var(--ink3)">${p.id===sess.p.id?'Open now':esc(ago(p.used))}</small></span></span>${p.id===sess.p.id?'<span class="tag ok">This account</span>':''}</div>`).join('');
 }
 const rateTxt=n=>String(Math.round(n*10000)/10000);
+// Where each rate came from, kept with the account: {auto, last, src:{USD:{by:'ecb'|'you', date}}}.
+const dayKey=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const keyDate=k=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(k||'');return m?new Date(+m[1],m[2]-1,+m[3]):null};
+function rateSet(){const st=sess.vault.settings;const r=st.rates&&typeof st.rates==='object'?st.rates:{};r.src=r.src&&typeof r.src==='object'?r.src:{};st.rates=r;return r}
+function rateFrom(c){
+ const s=sess&&rateSet().src[c];if(!s)return 'Starting rate. Refresh or change it';
+ const d=fdatey(keyDate(s.date));return s.by==='ecb'?'European Central Bank, '+d:'Typed by you, '+d;
+}
 function renderCur(){
  const el=$('#cursum');if(!el)return;
- if(!S){el.innerHTML='';return}
- el.innerHTML=`<div class="kv"><span>Main currency</span><b>${esc(curLabel(MC))}</b></div>`+CODES.filter(c=>c!=='INR').map(c=>`<div class="kv"><span>1 ${esc(CUR[c].name)}</span><b>₹${esc(rateTxt(RATE[c]))}</b></div>`).join('')+`<p class="sub" style="margin-top:8px">You set these rates yourself. Finance Tracker never goes online to fetch them, so change them when rates move.</p>`;
+ if(!S||!sess){el.innerHTML='';return}
+ swSet('#r-auto',!!rateSet().auto);
+ el.innerHTML=`<div class="kv"><span>Main currency</span><b>${esc(curLabel(MC))}</b></div>`+CODES.filter(c=>c!=='INR').map(c=>`<div class="kv"><span>1 ${esc(CUR[c].name)}<small style="display:block;color:var(--ink3)" data-src="${c}">${esc(rateFrom(c))}</small></span><b>₹${esc(rateTxt(RATE[c]))}</b></div>`).join('')+`<p class="sub" style="margin-top:8px">Refresh rates asks for the day's public rates from the European Central Bank, through Frankfurter. Nothing about you or your entries is sent. The dirham is worked out from the dollar at its fixed 3.6725.</p>`;
 }
+let ratesBusy=false;
+// quiet: the daily refresh, which leaves rates the user typed alone.
+async function ratesRefresh(quiet){
+ if(!S||!sess||ratesBusy||!NATIVE.fetchRates)return;
+ ratesBusy=true;const b=$('#r-now');b.disabled=true;const me=sess;
+ try{
+  const r=await nat(NATIVE.fetchRates());if(sess!==me)return;
+  const rs=rateSet(),next={...RATE};let n=0;
+  for(const c of CODES){if(c==='INR'||!(r.rates[c]>0))continue;if(quiet&&rs.src[c]&&rs.src[c].by==='you')continue;next[c]=r.rates[c];rs.src[c]={by:'ecb',date:r.date};n++}
+  if(n)await call(SRV,'update_values',{range:'Categories!L2:L5',values:CODES.map(c=>[c==='INR'?1:next[c]])});
+  rs.last=dayKey(new Date());await saveVault();
+  if(n){await load();toast(`Exchange rates updated to the European Central Bank's rates of ${fdatey(keyDate(r.date))}.`)}
+  renderCur();
+ }catch(e){toast(connMsg(e))}
+ finally{ratesBusy=false;b.disabled=false}
+}
+function ratesOnOpen(){
+ if(!sess||sess.ratesTried)return;sess.ratesTried=true;
+ const rs=rateSet();if(rs.auto&&rs.last!==dayKey(new Date()))setTimeout(()=>ratesRefresh(true),1500);
+}
+$('#r-now').onclick=()=>{if(!S){toast('Wait for your tracker to open first.');return}ratesRefresh(false)};
+$('#r-auto').onclick=()=>{if(!sess)return;const rs=rateSet();rs.auto=!rs.auto;swSet('#r-auto',rs.auto);saveVault().catch(e=>toast("Settings didn't save. "+connMsg(e)))};
 $('#c-edit').onclick=()=>{
  if(!S){toast('Wait for your tracker to open first.');return}
  const body=`<div class="f"><label for="cmain">Main currency, for totals, limits and charts</label><select id="cmain" class="inp">${curOpts(MC)}</select></div>`+
@@ -1223,6 +1254,9 @@ $('#c-edit').onclick=()=>{
   for(const c of CODES){if(c==='INR')continue;const v=parseFloat(String($('#cr'+c).value).replace(/[,₹\s]/g,''));if(!(v>0&&v<=1e7))bad('Enter how many rupees 1 '+CUR[c].name+' is worth.');r[c]=Math.round(v*10000)/10000}
   const main=curOf($('#cmain').value);
   await call(SRV,'update_values',{range:'Categories!L2:L5',values:CODES.map(c=>[r[c]])});
+  const rs=rateSet(),td=dayKey(new Date());let typed=false;
+  for(const c of CODES)if(c!=='INR'&&r[c]!==RATE[c]){rs.src[c]={by:'you',date:td};typed=true}
+  if(typed)await saveVault();
   if(main!==MC){
    const max=Math.max(1,...S.cats.map(c=>c.row));
    if(max>=2){const vals=[];for(let i=2;i<=max;i++)vals.push(['']);let any=false;
@@ -1243,6 +1277,58 @@ $('#s-rk').onclick=async()=>{
  openDlg(`<h2>Your new recovery key</h2>${keyHTML(r.recoveryKey,false)}<div class="actions"><button class="btn pri" type="button" id="kgo" disabled>Done</button></div>`,'',()=>NATIVE.forgetKey().catch(()=>{}));
  bindKey(()=>{closeDlg();refreshStatus().then(renderSettings);toast('New recovery key in use. The old one no longer works.')},$('#kgo'));
 };
+/* =========== updates =========== */
+// The app asks GitHub for a newer published release, and installs it only when the user
+// presses Install now. src/updater.js checks the download before it runs.
+const UP=NATIVE&&NATIVE.updates;let upInfo=null,upStarted=false,upBusy=false;
+// Escape doesn't close the window while an update downloads.
+dlg.addEventListener('cancel',e=>{if(upBusy)e.preventDefault()});
+const upSize=n=>{const mb=n/1048576;return (mb<10?mb.toFixed(1):Math.round(mb))+' MB'};
+async function upRefresh(){if(!UP)return;try{upInfo=await nat(UP.info())}catch{upInfo=null}renderUpdates()}
+function renderUpdates(msg){
+ const p=$('#up-panel');if(!p)return;
+ if(!upInfo||!upInfo.supported){p.hidden=true;return}
+ p.hidden=false;$('#up-ver').textContent=upInfo.version;swSet('#up-auto',upInfo.checkOnStart);
+ const f=upInfo.found;$('#up-go').hidden=!f;
+ if(msg!==undefined)$('#up-state').textContent=msg;
+ else if(f)$('#up-state').textContent=`Version ${f.version} is ready to install (${upSize(f.size)}).`;
+}
+async function upCheck(quiet){
+ if(!UP)return;const b=$('#up-check');
+ if(!quiet){b.disabled=true;$('#up-state').textContent='Checking GitHub…'}
+ try{
+  const r=await nat(UP.check());upInfo=r;
+  if(r.state==='available'){renderUpdates();if(!quiet||!dlg.open)upPrompt(r.found);else toast(`Version ${r.found.version} is out. Install it from Settings.`)}
+  else renderUpdates(r.state==='none'?'No updates have been published yet.':`You have the latest version.`);
+ }catch(e){if(!quiet)renderUpdates(connMsg(e))}
+ finally{b.disabled=false}
+}
+function upPrompt(f){
+ openDlg(`<h2>Version ${esc(f.version)} is ready to install</h2><p>You have version ${esc(upInfo.version)}. The update is ${esc(upSize(f.size))} from this app's releases on GitHub, and it's checked before it runs. Finance Tracker closes, updates and opens again by itself. Your accounts and entries stay as they are.</p><div class="uprog" id="upp" hidden><i></i></div><p class="sub" id="upt" role="status"></p><div class="err" id="upe"></div><div class="actions"><button class="lk" type="button" id="up-notes">What's new</button><button class="btn" type="button" data-x id="up-later">Later</button><button class="btn pri" type="button" id="up-now">Install now</button></div>`);
+ $('#up-notes').onclick=()=>NATIVE.openExternal(`https://github.com/alenpaul36/Finance-Tracker/releases/tag/v${f.version}`);
+ $('#up-now').onclick=()=>upInstall(f);
+}
+async function upInstall(f){
+ if(upBusy)return;upBusy=true;
+ const now=$('#up-now'),later=$('#up-later');now.disabled=true;later.disabled=true;$('#upe').textContent='';
+ $('#upp').hidden=false;$('#upt').textContent='Downloading the update…';
+ UP.onProgress(p=>{const bar=$('#upp i');if(!bar||!p.total)return;bar.style.width=Math.min(100,Math.round(p.got/p.total*100))+'%';$('#upt').textContent=`Downloading the update… ${upSize(p.got)} of ${upSize(p.total)}`});
+ try{
+  const r=await nat(UP.install(f.version));
+  $('#upp i').style.width='100%';
+  $('#upt').textContent=r.test?'The update was downloaded and checked.':'Installing. Finance Tracker will open again in a moment.';
+  if(r.test){later.disabled=false;later.textContent='Close'}
+ }catch(e){$('#upp').hidden=true;$('#upt').textContent='';$('#upe').textContent=connMsg(e);now.disabled=false;later.disabled=false}
+ finally{upBusy=false}
+}
+$('#up-check').onclick=()=>upCheck(false);
+$('#up-go').onclick=()=>{if(upInfo&&upInfo.found)upPrompt(upInfo.found)};
+$('#up-auto').onclick=async()=>{if(!upInfo)return;try{const r=await nat(UP.setCheckOnStart(!upInfo.checkOnStart));upInfo={...upInfo,...r};renderUpdates()}catch(e){toast(connMsg(e))}};
+// Once per start, a few seconds after an account opens, if the user hasn't switched it off.
+function upOnStart(){
+ if(upStarted||!UP)return;upStarted=true;
+ setTimeout(async()=>{await upRefresh();if(upInfo&&upInfo.supported&&upInfo.checkOnStart&&sess)upCheck(true)},4000);
+}
 /* =========== bring in an Excel or CSV file =========== */
 // Adds the rows of an existing spreadsheet to the tracker. Each tab is matched by its headings.
 const BOOK_TABS={spend:'Spending!A1:H1',income:'Income!A1:F1',inv:'Investments!A1:G1'};

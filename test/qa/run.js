@@ -6,6 +6,9 @@
 //            transfers, currencies, themes, Excel copy, lock, restart.
 //   phase B: run in a fresh keyring (a "new computer"): recovery key unlock, backup restore,
 //            Excel import, delete options.
+//   phase U: updates, against a made-up release feed on 127.0.0.1 (FT_UPDATE_FEED): the prompt
+//            on start, Later, Install now with download and checksum, refusals, the start-check
+//            switch, and that nothing else is contacted.
 //
 // Every statement used here is made up (test/qa/fixtures.js). Run under a desktop session with
 // a keyring, for example: dbus-run-session -- xvfb-run -a node test/qa/run.js A /tmp/qa/out
@@ -461,7 +464,178 @@ async function phaseB() {
   fs.writeFileSync(`${OUT}/results-${phase}.json`, JSON.stringify(results, null, 1));
 }
 
-(phase === 'B' ? phaseB() : phaseA()).then(() => {
+// A made-up release feed on this computer, standing in for GitHub's release downloads.
+function feedServer() {
+  const crypto = require('crypto');
+  const http = require('http');
+  const exe = crypto.randomBytes(3 * 1024 * 1024);
+  const sha = b => crypto.createHash('sha512').update(b).digest('base64');
+  const S = { mode: 'new', hits: [], corrupt: false, rates: 'ok', inr: 92.42 };
+  const yml = (v, b) => `version: ${v}\nfiles:\n  - url: Finance-Tracker-Setup-${v}.exe\n    sha512: ${sha(b)}\n    size: ${b.length}\npath: Finance-Tracker-Setup-${v}.exe\nsha512: ${sha(b)}\nreleaseDate: '2026-12-13T17:00:00.000Z'\n`;
+  const srv = http.createServer((req, res) => {
+    S.hits.push(req.url);
+    if (req.url === '/v1/latest?base=USD&symbols=EUR,INR') {
+      if (S.rates === 'down') { res.writeHead(503); res.end(); return; }
+      if (S.rates === 'odd') { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end('{"base":"USD","date":"2026-12-11","rates":{"INR":0}}'); return; }
+      res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ amount: 1.0, base: 'USD', date: '2026-12-11', rates: { EUR: 0.92421, INR: S.inr } })); return;
+    }
+    if (req.url === '/latest.yml') {
+      if (S.mode === 'none') { res.writeHead(404); res.end(); return; }
+      if (S.mode === 'html') { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<html>Page not found</html>'); return; }
+      if (S.mode === 'elsewhere') { res.writeHead(302, { Location: 'http://127.0.0.2:9/latest.yml' }); res.end(); return; }
+      const v = S.mode === 'current' ? '1.5.0' : S.mode === 'older' ? '1.4.0' : '9.9.9';
+      res.writeHead(200, { 'Content-Type': 'text/yaml' }); res.end(yml(v, exe)); return;
+    }
+    if (req.url === '/download/v9.9.9/Finance-Tracker-Setup-9.9.9.exe') {
+      const b = S.corrupt ? Buffer.concat([exe.subarray(0, exe.length - 1), Buffer.from([exe[exe.length - 1] ^ 1])]) : exe;
+      res.writeHead(200, { 'Content-Length': b.length }); res.end(b); return;
+    }
+    res.writeHead(404); res.end();
+  });
+  return new Promise(r => srv.listen(0, '127.0.0.1', () => r({ S, exe, sha, srv, url: `http://127.0.0.1:${srv.address().port}` })));
+}
+
+async function phaseU() {
+  const home = fs.mkdtempSync('/tmp/qa/homeU-');
+  const tmp = fs.mkdtempSync('/tmp/qa/tmpU-');
+  process.env.TMPDIR = tmp;
+  const st = { problems: [], hosts: [] };
+  const feed = await feedServer();
+  let L = await launch(BIN, { home, args: ARGS('U1') }); page = L.page;
+
+  await T('Updates', 'Without a feed (any build other than Windows), the Updates panel stays hidden and nothing is checked', async () => {
+    await ready(); await page.until("document.querySelector('#sgo')", 20000, 'setup screen');
+    await setVal('#sname', 'Update test'); await click('#sgo'); await page.until("document.querySelector('#kok')", 20000, 'recovery key');
+    await js("const k=document.querySelector('#kok');k.checked=true;k.dispatchEvent(new Event('change'))"); await click('#kgo');
+    await page.until("document.querySelector('#fskip')", 8000, 'folder screen'); await click('#fskip'); await appOpen();
+    await wait(5000); await go('preferences');
+    ok(!(await visible('#up-panel')), 'Updates panel shown'); ok(!feed.S.hits.length, 'feed was asked: ' + feed.S.hits.join(','));
+  });
+  st.problems.push(...page.problems); await L.quit(); st.hosts.push(...netHosts('U1'));
+
+  process.env.FT_UPDATE_FEED = feed.url;
+  process.env.FT_RATES_FEED = feed.url;
+  const rateHits = () => feed.S.hits.filter(h => h.startsWith('/v1/')).length;
+  const rateRow = c => js(`(()=>{const s=document.querySelector('[data-src=${c}]');return s?s.closest('.kv').innerText.replace(/\\s+/g,' '):''})()`);
+  L = await launch(BIN, { home, args: ARGS('U2') }); page = L.page;
+  await T('Updates', 'On start, a new published version brings up the "ready to install" prompt', async () => {
+    await ready(); await appOpen(25000);
+    await page.until("document.querySelector('#dlg').open&&document.querySelector('#up-now')", 15000, 'update prompt');
+    const t = await text('#dlgb'); ok(/Version 9\.9\.9 is ready to install/.test(t) && /version 1\.5\.0/.test(t) && /3\.0 MB/.test(t), 'prompt text: ' + t);
+    ok(feed.S.hits.join(',') === '/latest.yml', 'feed requests: ' + feed.S.hits.join(','));
+    await page.shot(`${SHOTS}/U-prompt.png`);
+  });
+  await T('Updates', 'Later closes the prompt and downloads nothing; Settings offers the update', async () => {
+    await click('#up-later'); await dlgDone(4000); await wait(500);
+    ok(feed.S.hits.length === 1, 'more requests: ' + feed.S.hits.join(','));
+    await go('preferences'); ok(await visible('#up-panel'), 'Updates panel hidden');
+    ok((await text('#up-ver')) === '1.5.0', 'version shown: ' + (await text('#up-ver')));
+    ok(await visible('#up-go'), 'Install update button missing'); ok(/9\.9\.9 is ready/.test(await text('#up-state')), 'state: ' + (await text('#up-state')));
+    await page.shot(`${SHOTS}/U-settings.png`);
+  });
+  await T('Updates', 'A download that fails its checksum is refused and not kept', async () => {
+    feed.S.corrupt = true; await click('#up-go'); await page.until("document.querySelector('#up-now')", 4000, 'prompt');
+    await click('#up-now'); await page.until("document.querySelector('#upe').innerText.length>0", 20000, 'error');
+    const e = await text('#upe'); ok(/doesn't match its checksum/.test(e), 'error: ' + e);
+    ok(!fs.readdirSync(tmp).some(d => d.startsWith('finance-tracker-update-')), 'a bad download was kept');
+    feed.S.corrupt = false;
+  });
+  await T('Updates', 'Install now downloads the update, checks it, and shows progress', async () => {
+    await click('#up-now');
+    await page.until("/downloaded and checked/.test(document.querySelector('#upt').innerText)", 30000, 'download');
+    ok((await js("document.querySelector('#upp i').style.width")) === '100%', 'progress bar not full');
+    const d = fs.readdirSync(tmp).filter(x => x.startsWith('finance-tracker-update-'));
+    ok(d.length === 1, 'download folders: ' + d.join(','));
+    const f = path.join(tmp, d[0], 'Finance-Tracker-Setup-9.9.9.exe'); ok(fs.existsSync(f), 'installer not saved');
+    ok(feed.sha(fs.readFileSync(f)) === feed.sha(feed.exe), 'saved file differs');
+    await page.shot(`${SHOTS}/U-downloaded.png`);
+    await click('#up-later'); await dlgDone(4000);
+  });
+  const checkSays = async (mode, re) => {
+    feed.S.mode = mode; await go('preferences'); await click('#up-check');
+    await page.until(`!document.querySelector('#up-check').disabled&&!/Checking/.test(document.querySelector('#up-state').innerText)`, 15000, 'check to finish');
+    const t = await text('#up-state'); ok(re.test(t), 'state: ' + t); ok(!(await dlgOpen()), 'a prompt opened'); return t;
+  };
+  await T('Updates', 'Same version on GitHub: "You have the latest version"', () => checkSays('current', /latest version/));
+  await T('Updates', 'Older version on GitHub is not offered', () => checkSays('older', /latest version/));
+  await T('Updates', 'No release published yet: says so plainly', () => checkSays('none', /No updates have been published yet/));
+  await T('Updates', 'An update file in the wrong form is refused', () => checkSays('html', /isn't in the expected form/));
+  await T('Updates', 'A redirect to another host is stopped before it is followed', () => checkSays('elsewhere', /somewhere other than GitHub/));
+  await T('Updates', 'Switching off "Check when the app opens" is saved', async () => {
+    feed.S.mode = 'new'; await go('preferences');
+    ok((await js("document.querySelector('#up-auto').getAttribute('aria-checked')")) === 'true', 'switch not on by default');
+    await click('#up-auto'); await wait(500);
+    ok((await js("document.querySelector('#up-auto').getAttribute('aria-checked')")) === 'false', 'switch did not turn off');
+  });
+  await T('Rates', 'Rates are never fetched unless asked: the daily refresh is off by default', async () => {
+    await go('preferences'); ok(!rateHits(), 'rates were fetched: ' + rateHits());
+    ok((await js("document.querySelector('#r-auto').getAttribute('aria-checked')")) === 'false', 'daily refresh on by default');
+    ok(/Starting rate/.test(await rateRow('USD')), 'source line: ' + (await rateRow('USD')));
+  });
+  await T('Rates', 'A rate typed by hand replaces the fetched one and is marked as yours', async () => {
+    await click('#c-edit'); await page.until("document.querySelector('#crUSD')", 5000, 'rates form');
+    await setVal('#crUSD', '90'); await click('#dlgok'); await dlgDone(10000); await wait(800);
+    const u = await rateRow('USD'); ok(/₹90\b/.test(u) && /Typed by you/.test(u), 'USD: ' + u);
+    ok(/Starting rate/.test(await rateRow('EUR')), 'EUR source changed: ' + (await rateRow('EUR')));
+    ok(!rateHits(), 'rates were fetched');
+  });
+  await T('Rates', 'Switching on the daily refresh is saved', async () => {
+    await click('#r-auto'); await wait(800);
+    ok((await js("document.querySelector('#r-auto').getAttribute('aria-checked')")) === 'true', 'switch did not turn on');
+  });
+  st.problems.push(...page.problems); await L.quit(); st.hosts.push(...netHosts('U2'));
+
+  feed.S.hits = [];
+  L = await launch(BIN, { home, args: ARGS('U3') }); page = L.page;
+  await T('Updates', 'With the start check off, opening the app asks nothing and shows no prompt', async () => {
+    await ready(); await appOpen(25000); await wait(8000);
+    const up = feed.S.hits.filter(h => !h.startsWith('/v1/'));
+    ok(!up.length, 'update feed was asked: ' + up.join(',')); ok(!(await dlgOpen()), 'a prompt opened');
+    await go('preferences'); ok((await js("document.querySelector('#up-auto').getAttribute('aria-checked')")) === 'false', 'switch back on after restart');
+  });
+  await T('Updates', 'Check for updates still works by hand with the start check off', () => checkSays('current', /latest version/));
+  await T('Rates', 'The daily refresh runs on opening and leaves the rate typed by hand alone', async () => {
+    ok(rateHits() === 1, 'rate requests on opening: ' + rateHits());
+    await go('preferences'); await wait(500);
+    const u = await rateRow('USD'), e = await rateRow('EUR');
+    ok(/₹90\b/.test(u) && /Typed by you/.test(u), 'USD: ' + u); ok(/99\.9989/.test(e) && /European Central Bank, 11 Dec 2026/.test(e), 'EUR not refreshed: ' + e);
+    return u + ' | ' + e;
+  });
+  await T('Rates', 'Refresh rates brings in all of the day\'s rates, with their date and source', async () => {
+    await click('#r-now'); const t = await toastMatch(/Exchange rates updated/, 15000);
+    ok(/11 Dec 2026/.test(t), 'toast: ' + t); await wait(800);
+    const u = await rateRow('USD'), e = await rateRow('EUR'), a = await rateRow('AED');
+    ok(/92\.42/.test(u) && /European Central Bank, 11 Dec 2026/.test(u), 'USD: ' + u);
+    ok(/99\.9989/.test(e), 'EUR: ' + e); ok(/25\.1654/.test(a), 'AED (from the dollar at 3.6725): ' + a);
+    ok(rateHits() === 2, 'requests: ' + rateHits());
+    await page.shot(`${SHOTS}/U-rates.png`);
+    return u + ' | ' + e + ' | ' + a;
+  });
+  await T('Rates', 'When the rates service is down, the rates stay as they were and the message says so', async () => {
+    feed.S.rates = 'down'; await click('#r-now'); const t = await toastMatch(/kept as they are/, 15000);
+    ok(/92\.42/.test(await rateRow('USD')), 'USD changed: ' + (await rateRow('USD'))); return t;
+  });
+  await T('Rates', 'Unexpected rate data is refused', async () => {
+    feed.S.rates = 'odd'; await click('#r-now'); const t = await toastMatch(/something unexpected/, 15000);
+    ok(/92\.42/.test(await rateRow('USD')), 'USD changed'); feed.S.rates = 'ok'; return t;
+  });
+  st.problems.push(...page.problems); await L.quit(); st.hosts.push(...netHosts('U3'));
+
+  feed.S.hits = [];
+  L = await launch(BIN, { home, args: ARGS('U4') }); page = L.page;
+  await T('Rates', 'Opening the app again the same day doesn\'t fetch the rates again', async () => {
+    await ready(); await appOpen(25000); await wait(6000); ok(!feed.S.hits.length, 'requests: ' + feed.S.hits.join(','));
+  });
+  st.problems.push(...page.problems); await L.quit(); st.hosts.push(...netHosts('U4'));
+  feed.srv.close();
+
+  const other = [...new Set(st.hosts)].filter(h => h !== '127.0.0.1');
+  results.push({ area: 'Network', name: 'Update and rate runs reach only the test feed (no other host, not even the redirect target)', ok: !other.length, note: JSON.stringify([...new Set(st.hosts)]) });
+  results.push({ area: 'Errors', name: 'No script errors in the app window (updates)', ok: !st.problems.length, note: st.problems.join(' | ').slice(0, 400) });
+  fs.writeFileSync(`${OUT}/results-${phase}.json`, JSON.stringify(results, null, 1));
+}
+
+(phase === 'B' ? phaseB() : phase === 'U' ? phaseU() : phaseA()).then(() => {
   const f = results.filter(r => !r.ok).length;
   console.log(`\n${results.length - f} passed, ${f} failed`);
   process.exit(0);
