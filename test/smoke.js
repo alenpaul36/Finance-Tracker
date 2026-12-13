@@ -221,9 +221,12 @@ async function run(win) {
   await shot('09-statement-review');
   await js(`document.getElementById('rv-cancel').click();true`);
   await wait(300);
-  await js(`{const sk=document.getElementById('skind');sk.value='bank';sk.dispatchEvent(new Event('change'));document.getElementById('sacct').value='Sample savings';document.getElementById('sacct').dispatchEvent(new Event('change'))}true`);
   await setFile('#sfile', 'bank-statement.csv', bankCsvFixture(), 'text/csv');
   await until(`!document.getElementById('review').hidden`, 15000, 'bank review');
+  // The file names no bank, so a new account is offered; attach it to the existing one instead.
+  if (await js(`document.getElementById('rv-to').value`) !== '__new') problems.push('a statement with no bank name was matched to an account');
+  await js(`{const t=document.getElementById('rv-to');t.value='Sample savings';t.dispatchEvent(new Event('change',{bubbles:true}))}true`);
+  await until(`/Sample savings/.test(document.getElementById('rv-h').textContent)`, 5000, 'attach to existing account');
   await shot('09b-bank-review');
   const kinds = await js(`JSON.stringify([...document.querySelectorAll('#rv-tbl select.ra')].map(s=>s.value))`);
   if (kinds !== JSON.stringify(['spend', 'inv', 'bill', 'move', 'income'])) problems.push('bank statement lines were sorted wrongly: ' + kinds);

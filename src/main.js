@@ -88,6 +88,8 @@ function lockDownSession() {
   const s = session.defaultSession;
   // No spell checker: it would download dictionaries from Google in the background.
   s.setSpellCheckerEnabled(false);
+  // Turning it off doesn't stop the first dictionary download, so ask for no languages as well.
+  try { s.setSpellCheckerLanguages([]); } catch { /* not on macOS */ }
   s.setPermissionRequestHandler((_wc, _perm, cb) => cb(false));
   s.setPermissionCheckHandler(() => false);
   s.setDevicePermissionHandler(() => false);

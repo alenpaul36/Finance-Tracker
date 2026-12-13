@@ -414,7 +414,7 @@ function budRow(c){
 function txTable(list,full){
  return `<table class="tbl stk"><thead><tr><th>Date</th><th>Description</th><th>Category</th>${full?'<th>Paid by</th>':''}<th>Account</th><th class="num">Amount</th></tr></thead><tbody>`+
  list.map(x=>{const cls=x.k==='income'?'amt-in':x.k==='inv'?'amt-inv':'amt-out';const sign=x.k==='income'?'+':x.k==='inv'?'':'-';
-  return `<tr><td data-l="Date">${esc(fdate(x.date))}</td><td class="desc" data-l="Description">${esc(x.k==='income'?(x.notes||x.desc):x.desc)}${x.k!=='income'&&x.notes?`<small>${esc(x.notes)}</small>`:''}</td><td data-l="Category"><span class="tag">${esc(x.k==='income'?'Income: '+x.cat:x.k==='inv'?'Investment':x.cat)}</span></td>${full?`<td data-l="Paid by">${esc(x.pm||'-')}</td>`:''}<td data-l="Account">${esc(acctOf(x)||'-')}</td><td class="num ${cls}" data-l="Amount">${sign}${esc(money2(x.amt0,x.cur))}${full&&x.row?` <button class="del" type="button" data-del="${x.k}:${x.row}" aria-label="Delete this entry"><svg><use href="#i-x"/></svg></button>`:''}</td></tr>`}).join('')+'</tbody></table>';
+  return `<tr><td data-l="Date">${esc(fdate(x.date))}</td><td class="desc" data-l="Description">${esc(x.k==='income'?(x.notes||x.desc):x.desc)}${x.k!=='income'&&x.notes?`<small>${esc(x.notes)}</small>`:''}</td><td data-l="Category"><span class="tag">${esc(x.k==='income'?'Income: '+x.cat:x.k==='inv'?'Investment':x.cat)}</span></td>${full?`<td data-l="Paid by">${esc(x.pm||'-')}</td>`:''}<td data-l="Account">${esc(acctOf(x)||'-')}</td><td class="num ${cls}" data-l="Amount">${sign}${esc(money2(x.amt0,x.cur))}${full&&x.row?` <button class="del" type="button" data-edit="${x.k}:${x.row}" aria-label="Change this entry" title="Change"><svg><use href="#i-edit"/></svg></button><button class="del" type="button" data-del="${x.k}:${x.row}" aria-label="Delete this entry" title="Delete"><svg><use href="#i-x"/></svg></button>`:''}</td></tr>`}).join('')+'</tbody></table>';
 }
 
 /* =========== charts =========== */
@@ -485,7 +485,7 @@ function renderBudgets(st){
 }
 function renderAccounts(){
  $('#accttbl').innerHTML=S.accts.length?`<table class="tbl stk"><thead><tr><th>Account</th><th class="num">Opening</th><th class="num">Income in</th><th class="num">Spent</th><th class="num">Invested</th><th class="num">Expected</th><th class="num">Per bank</th><th class="num">Gap</th></tr></thead><tbody>`+
- S.accts.map(a=>`<tr><td data-l="Account"><b>${esc(a.name)}</b><small style="display:block;color:var(--ink3);font-size:12.5px">${esc(CUR[a.cur].name)}${a.bankDate?' · bank balance on '+esc(a.bankDate):''}</small></td><td class="num" data-l="Opening">${a.open!=null?money(a.open,a.cur):'-'}</td><td class="num" data-l="Income in">${money(a.inc,a.cur)}</td><td class="num" data-l="Spent">${money(a.out,a.cur)}</td><td class="num" data-l="Invested">${money(a.inv,a.cur)}</td><td class="num" data-l="Expected">${a.expected!=null?money(a.expected,a.cur):'-'}</td><td class="num" data-l="Per bank"><b>${a.bank!=null?money(a.bank,a.cur):'-'}</b></td><td class="num ${a.gap?'neg':''}" data-l="Gap">${a.gap!=null?money(a.gap,a.cur):'-'}</td></tr>`).join('')+'</tbody></table>':'<div class="empty">No bank accounts yet. Use Edit accounts to add them.</div>';
+ S.accts.map(a=>`<tr><td data-l="Account"><b>${esc(a.name)}</b><small style="display:block;color:var(--ink3);font-size:12.5px">${esc(CUR[a.cur].name)}${a.bankDate?' · bank balance on '+esc(a.bankDate):''}</small></td><td class="num" data-l="Opening">${a.open!=null?money(a.open,a.cur):'-'}</td><td class="num" data-l="Income in">${money(a.inc,a.cur)}</td><td class="num" data-l="Spent">${money(a.out,a.cur)}</td><td class="num" data-l="Invested">${money(a.inv,a.cur)}</td><td class="num" data-l="Expected">${a.expected!=null?money(a.expected,a.cur):'-'}</td><td class="num" data-l="Per bank"><b>${a.bank!=null?money(a.bank,a.cur):'-'}</b></td><td class="num ${a.gap?'neg':''}" data-l="Gap">${a.gap!=null?money(a.gap,a.cur):'-'}</td></tr>`).join('')+'</tbody></table>':'<div class="empty">No bank accounts yet. Add a statement and its account is set up for you, or use Add account.</div>';
  $('#moves').innerHTML=S.moves.length?`<table class="tbl stk"><thead><tr><th>Date</th><th>From</th><th>To</th><th class="num">Amount</th></tr></thead><tbody>`+S.moves.map(m=>`<tr><td data-l="Date">${esc(fdate(m.date))}</td><td data-l="From">${esc(m.from)}</td><td data-l="To">${esc(m.to)}</td><td class="num" data-l="Amount">${money2(m.amt,m.cur)} <button class="del" type="button" data-del="move:${m.row}" aria-label="Delete this transfer"><svg><use href="#i-x"/></svg></button></td></tr>`).join('')+'</tbody></table>':'<div class="empty">No transfers logged.</div>';
 }
 function renderAddSide(st){
@@ -603,6 +603,25 @@ $('#e-acct').onclick=()=>{
   return 'Accounts saved.';
  },'Up to five accounts. The bank balance is optional and shows any money you haven\'t logged.');
 };
+$('#a-add').onclick=()=>{
+ if(!S)return;
+ if(S.accts.length>=5){toast('You have 5 accounts, the most the tracker holds. Use Edit accounts to rename or remove one.');return}
+ const body=`<div class="f"><label for="qn">Name</label><input id="qn" class="inp" maxlength="40" autocomplete="off" placeholder="For example, Main savings"></div>
+ <div class="f"><label for="qc">Currency</label><select id="qc" class="inp">${curOpts(MC)}</select></div>
+ <div class="f"><label for="qb">Balance today (optional)</label>${amtIn('qb','')}</div>`;
+ formDlg('Add a bank account',body,'Add account',async()=>{
+  const n=cell($('#qn').value.trim()).slice(0,40),b=parseAmt($('#qb').value);
+  if(!n)bad('Give the account a name.');
+  if(acctTaken(n))bad('You already have an account called '+n+'.');
+  if(Number.isNaN(b))bad('Check the balance.');
+  const row=(S.acctHead>=0?S.acctHead:3)+2+S.accts.length,d=iso(today());
+  await call(SRV,'update_values',{range:`Accounts!A${row}:C${row}`,values:[[n,b===''?'':b,b===''?'':d]]});
+  if(b!=='')await call(SRV,'update_values',{range:`Accounts!K${row}:L${row}`,values:[[b,d]]});
+  await call(SRV,'update_values',{range:`Accounts!N${row}:N${row}`,values:[[curOf($('#qc').value)]]});
+  return n+' added.';
+ },'Or add a statement on the Statements page, and its account is set up for you.');
+ setTimeout(()=>{const i=$('#qn');if(i)i.focus()},60);
+};
 function cardDlg(){
  if(!S)return;const c=S.card;
  const body=`<div class="f"><label for="cn">Card name</label><input id="cn" class="inp" maxlength="40" autocomplete="off" value="${esc(c.nameRaw)}" placeholder="My credit card"></div>
@@ -647,6 +666,35 @@ $('#e-move').onclick=()=>{
  });
 };
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]');if(!b)return;if(b.dataset.act==='card')cardDlg();if(b.dataset.act==='bill')billDlg()});
+// Change an entry in place: the same row is rewritten, so its place in the log stays.
+document.addEventListener('click',e=>{
+ const b=e.target.closest&&e.target.closest('[data-edit]');if(!b||!S)return;
+ const [kind,row]=b.dataset.edit.split(':');const n=+row;
+ const pick={spend:['Spending',S.spend],income:['Income',S.income],inv:['Investments',S.invest]}[kind];
+ if(!pick)return;const x=pick[1].find(y=>y.row===n);if(!x)return;
+ const accs=S.accts.map(a=>a.name),acctSel=`<select id="xa" class="inp"><option value="">No account</option>${accs.map(a=>`<option${a===x.acct?' selected':''}>${esc(a)}</option>`).join('')}</select>`;
+ const list=kind==='spend'?S.cats.map(c=>c.name):kind==='income'?(S.srcs.length?S.srcs:['Salary','Other']):(S.itypes.length?S.itypes:['SIP','Mutual fund','Other']);
+ const lab=kind==='spend'?'Category':kind==='income'?'Source':'Type';
+ const curv=kind==='income'?x.cat:x.cat;
+ const body=`<div class="f"><label for="xd">Date</label><input id="xd" type="date" class="inp" value="${x.date?iso(x.date):''}"></div>
+ <div class="f"><label for="xs">${kind==='income'?'Description':'What for'}</label><input id="xs" class="inp" maxlength="120" autocomplete="off" value="${esc(kind==='income'?x.notes:x.desc)}"></div>
+ <div class="f"><label for="xc">${lab}</label><select id="xc" class="inp">${opts(list.includes(curv)?list:[curv,...list].filter(Boolean),curv)}</select></div>
+ <div class="f"><label for="xm">Amount</label><div class="amount"><select id="xu" aria-label="Currency">${CODES.map(c=>`<option value="${c}"${c===x.cur?' selected':''}>${c}</option>`).join('')}</select>${amtIn('xm',x.amt0)}</div></div>
+ ${kind==='spend'?`<div class="f"><label for="xp">Paid by</label><select id="xp" class="inp">${opts(S.pms.length?S.pms:['UPI'],x.pm)}</select></div>`:''}
+ <div class="f"><label for="xa">Account</label>${acctSel}</div>
+ ${kind!=='income'?`<div class="f"><label for="xn">Notes</label><input id="xn" class="inp" maxlength="120" autocomplete="off" value="${esc(x.notes)}"></div>`:''}`;
+ formDlg('Change this entry',body,'Save changes',async()=>{
+  const d=pdate($('#xd').value),amt=parseAmt($('#xm').value),t=cell($('#xs').value.trim()),c=cell($('#xc').value),a=cell($('#xa').value),u=curOf($('#xu').value);
+  if(!d)bad('Pick the date.');if(!(amt>0))bad('Type an amount above zero.');
+  if(kind!=='income'&&!t)bad('Say what it was for.');
+  const r=n;let range,vals;
+  if(kind==='spend'){range=`Spending!A${r}:H${r}`;vals=[serial(d),t,c,amt,cell($('#xp').value),cell($('#xn').value.trim()),a,u]}
+  else if(kind==='income'){range=`Income!A${r}:F${r}`;vals=[serial(d),c,amt,t,a,u]}
+  else {range=`Investments!A${r}:G${r}`;vals=[serial(d),t,c,amt,cell($('#xn').value.trim()),a,u]}
+  await call(SRV,'update_values',{range,values:[vals]});
+  return 'Entry changed.';
+ });
+});
 // Delete buttons on entries, bill payments and transfers.
 document.addEventListener('click',async e=>{
  const b=e.target.closest&&e.target.closest('[data-del]');if(!b||!S)return;
@@ -659,17 +707,8 @@ document.addEventListener('click',async e=>{
  try{await call(SRV,'delete_row',{tab:pick[0],row:n,values:x.raw});toast('Deleted.');await load()}catch(err){toast(connMsg(err))}
 });
 /* =========== statements =========== */
-let imp=null;
-function fillStatementAcct(){
- const k=$('#skind').value,sel=$('#sacct'),v=sel.value;
- $('#sacctf').hidden=k==='card';
- if(k==='bank'){const names=S.accts.map(a=>a.name);sel.innerHTML=names.map(n=>`<option value="${esc(n)}"${n===v?' selected':''}>${esc(n)}</option>`).join('')+`<option value="__new"${(v==='__new'&&$('#snew').value.trim())||!names.length?' selected':''}>Add a new account…</option>`}
- $('#snewf').hidden=k==='card'||sel.value!=='__new';
- if(!$('#snewcur').options.length)$('#snewcur').innerHTML=CODES.map(c=>`<option value="${c}">${c}</option>`).join('');
- if(!$('#snewf').hidden&&!$('#snew').value)$('#snewcur').value=MC;
- renderHist()}
-$('#skind').onchange=()=>{if(S)fillStatementAcct()};
-$('#sacct').onchange=()=>{if(S)fillStatementAcct()};
+let imp=null,stmt=null;
+function fillStatementAcct(){renderHist()}
 function renderHist(){
  const h=(sess&&sess.vault.imports)||[];
  $('#shist').innerHTML=h.length?h.slice().reverse().slice(0,8).map(x=>`<div class="kv"><span>${esc(x.acct)} · ${esc(x.from?fdate(new Date(x.from))+' to '+fdate(new Date(x.to)):'')}<small style="display:block;color:var(--ink3)">Added ${esc(fdatey(new Date(x.at)))}</small></span><b>${x.spend} out, ${x.income} in</b></div>`).join(''):'<p class="small">No statements added yet.</p>';
@@ -682,6 +721,8 @@ drop.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDe
 drop.tabIndex=0;
 $('#sfile').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f)readFile(f)});
 function sstat(html){$('#sstatus').innerHTML=html?`<div class="note">${html}</div>`:''}
+// A problem with a statement is shown beside the file picker and as a pop-up, so it can't be missed.
+function sfail(msg){sstat(`<svg><use href="#i-alert"/></svg><div>${esc(msg)}</div>`);$('#sstatus').scrollIntoView({behavior:RM?'auto':'smooth',block:'nearest'});toast(msg)}
 // mask long numbers such as account, card and reference numbers
 function mask(s){return String(s||'').replace(/\b(?:\d{4}[ -]){3}\d{4}\b/g,m=>'••'+m.slice(-4)).replace(/\d{9,}/g,m=>'••'+m.slice(-4))}
 function cleanDesc(s){
@@ -727,8 +768,9 @@ function mapCols(row){
  let cr=find(/deposit|credit|^cr\b|cr amount|paid in|money in/,/\/|card/);
  const amt=find(/amount|^amt|inr|value/,/balance|value date/);
  const desc=find(/narration|description|particular|details|remark|merchant|transaction$/);
+ const bal=find(/balance/,/opening|closing|available/);
  if(date<0||(dr<0&&cr<0&&amt<0))return null;
- return {date,type,dr,cr,amt,desc};
+ return {date,type,dr,cr,amt,desc,bal};
 }
 function tableTx(rows,isCard){
  rows=rows.map(r=>(r||[]).map(c=>c instanceof Date?c:typeof c==='number'?c:String(c??'').trim()));
@@ -745,7 +787,8 @@ function tableTx(rows,isCard){
   if(!dir||!(amt>0))continue;
   let desc=cols.desc>=0?String(r[cols.desc]||''):r.filter((c,j)=>j!==cols.date&&typeof c==='string'&&/[a-z]{3}/i.test(c)).join(' ');
   if(/opening balance|closing balance|^total/i.test(desc))continue;
-  out.push({date:d,desc,amt:Math.round(amt*100)/100,dir});
+  const bv=cols.bal>=0?r[cols.bal]:'',bal=bv===''||bv==null||Number.isNaN(amtOf(bv))?null:amtOf(bv);
+  out.push({date:d,desc,amt:Math.round(amt*100)/100,dir,bal});
  }
  return out;
 }
@@ -773,7 +816,7 @@ function linesTx(lines){
   if(!dir)dir=/\b(cr|credit|deposit|salary|refund|interest|reversal|received)\b/i.test(desc)?'in':'out';
   if(bal!=null)prevBal=bal;
   if(!(amt>0)||/opening|closing|total/i.test(desc)){last=null;continue}
-  last={date:d,desc,amt,dir};out.push(last);
+  last={date:d,desc,amt,dir,bal};out.push(last);
  }
  return out;
 }
@@ -804,32 +847,166 @@ async function pdfText(file){
  }
 }
 async function readFile(file){
- if(!S){toast('Wait for your tracker to open first.');return}
+ if(!S){sfail('Wait for your tracker to open, then choose the file again.');return}
  const ext=(file.name.split('.').pop()||'').toLowerCase();
- if(ext==='xls'){sstat('Open this file in Excel and save it as .xlsx, then try again.');return}
- if(!['csv','txt','xlsx','pdf'].includes(ext)){sstat('That file type isn\'t supported. Use a CSV, Excel or PDF statement.');return}
- if(file.size>20e6){sstat('That file is larger than 20 MB. Download a shorter period from your bank.');return}
- const isCard=$('#skind').value==='card';let acct=isCard?'Credit card':$('#sacct').value,newAcct=null;
- if(!isCard&&acct==='__new'){
-  const nm=cell($('#snew').value.trim()).slice(0,40);
-  if(!nm){sstat('Type a name for the new account first, such as Main savings.');$('#snew').focus();return}
-  if(S.accts.some(a=>a.name.toLowerCase()===nm.toLowerCase())||/^credit card$/i.test(nm)){sstat('You already have an account with that name. Pick it from the list instead.');return}
-  if(S.accts.length>=5){sstat('You already have 5 accounts. Remove one on the Accounts page first.');return}
-  acct=nm;newAcct={name:nm,cur:curOf($('#snewcur').value)};
- }
+ if(!['csv','txt','xls','xlsx','pdf'].includes(ext)){sfail("That file type isn't supported. Use a CSV, Excel or PDF statement.");return}
+ if(file.size>20e6){sfail('That file is larger than 20 MB. Download a shorter period from your bank.');return}
+ if(!file.size){sfail('That file is empty. Download the statement again from your bank.');return}
  sstat(`<span class="spin"></span><div>Reading <b>${esc(file.name)}</b>…</div>`);
- let tx=[],lines=null;
  try{
-  if(ext==='csv'||ext==='txt')tx=tableTx(csvParse(await file.text()),isCard);
-  else if(ext==='xlsx'){
-   let r;try{r=await runParser({kind:'xlsx',buf:await file.arrayBuffer()},45000)}catch(e){throw {msg:parserMsg(e)}}
-   for(const sh of r.sheets||[]){const t=tableTx(sh.rows,isCard);if(t.length>tx.length)tx=t}
-  }else{lines=await pdfText(file);tx=linesTx(lines)}
+  const s={name:file.name,tables:null,lines:null,head:''};
+  if(ext==='csv'||ext==='txt')s.tables=[csvParse(await file.text())];
+  else if(ext==='xls'){const x=oldXls(new Uint8Array(await file.arrayBuffer()));s.tables=[x.rows];s.head=x.head}
+  else if(ext==='xlsx'){let r;try{r=await runParser({kind:'xlsx',buf:await file.arrayBuffer()},45000)}catch(e){throw {msg:parserMsg(e)}}s.tables=(r.sheets||[]).map(x=>x.rows)}
+  else s.lines=await pdfText(file);
+  s.det=detectStmt(s);
+  s.kind=s.det.kind;
+  s.to=s.kind==='card'?'':(matchAcct(s.det)||(S.accts.length>=5?S.accts[0].name:'__new'));
+  s.newName=suggestName(s.det,'bank');s.newCur=s.det.curFound?s.det.cur:MC;
+  s.cardName=suggestName(s.det,'card');
+  stmt=s;applyStmt();
  }catch(e){
   if(e&&e.quiet){sstat('');return}
-  sstat(esc((e&&e.msg)||"This file couldn't be read. Try the CSV or Excel version from your bank's website."));return}
- buildReview(file.name,acct,tx,lines,'file',newAcct);
+  if(!(e&&e.msg))console.error('statement read failed',e);
+  sfail((e&&e.msg)||"This file couldn't be read. Try the CSV or Excel version from your bank's website.")}
 }
+// Some banks' ".xls" downloads are really a web page or plain text. Those are read here;
+// a true old-style Excel file is not, and the person is asked to save it as .xlsx or CSV.
+function oldXls(b){
+ if(b[0]===0xD0&&b[1]===0xCF&&b[2]===0x11&&b[3]===0xE0)throw {msg:"This is an older Excel file (.xls) that Finance Tracker can't read. Open it in Excel, save it as .xlsx or CSV, then add that file."};
+ if(b[0]===0x50&&b[1]===0x4B)throw {msg:'This file is really an .xlsx file. Rename it to end in .xlsx, then add it again.'};
+ const z=b.subarray(0,400).filter(x=>x===0).length;
+ const text=new TextDecoder(z>40?'utf-16le':'utf-8').decode(b);
+ if(/<t(able|r)\b/i.test(text)){const rows=htmlRows(text);return {rows,head:rows.slice(0,25).map(r=>r.join(' ')).join('\n')}}
+ const rows=csvParse(text);return {rows,head:''};
+}
+function htmlRows(h){
+ const dec=s=>s.replace(/<br\s*\/?>/gi,' ').replace(/<[^>]*>/g,'').replace(/&nbsp;/gi,' ').replace(/&amp;/gi,'&').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>').replace(/&quot;/gi,'"').replace(/&#(\d{1,6});/g,(m,n)=>String.fromCharCode(+n%65536)).replace(/\s+/g,' ').trim();
+ h=h.replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi,'');
+ const rows=[];
+ for(const tr of h.split(/<tr\b/i).slice(1)){const body=tr.split(/<\/tr\s*>/i)[0];rows.push([...body.matchAll(/<t[dh]\b[^>]*>([\s\S]*?)(?=<t[dh]\b|<\/t[dh]\s*>|$)/gi)].map(m=>dec(m[1])));if(rows.length>=50000)break}
+ return rows;
+}
+/* Working out the account from the statement. Only the bank's name, the kind of account, its
+   currency, balances and at most the last 4 digits are taken; full numbers are never kept. */
+const BANKS=[[/state bank of india|\bsbi\b/i,'SBI'],[/south indian bank/i,'South Indian Bank'],[/\bhdfc\b/i,'HDFC'],[/\bicici\b/i,'ICICI'],[/\baxis\b/i,'Axis'],[/\bkotak\b/i,'Kotak'],[/indusind/i,'IndusInd'],[/\byes bank\b/i,'Yes Bank'],[/\bidfc\b/i,'IDFC First'],[/bank of baroda/i,'Bank of Baroda'],[/punjab national|\bpnb\b/i,'PNB'],[/canara bank/i,'Canara'],[/union bank/i,'Union Bank'],[/federal bank/i,'Federal Bank'],[/\bau small finance|\bau bank\b/i,'AU Bank'],[/\brbl\b/i,'RBL'],[/bank of india/i,'Bank of India'],[/\bindian bank\b/i,'Indian Bank'],[/\bidbi\b/i,'IDBI'],[/standard chartered/i,'Standard Chartered'],[/\bhsbc\b/i,'HSBC'],[/\bcitibank\b|\bciti\b/i,'Citi'],[/american express|\bamex\b/i,'Amex'],[/\bdbs\b/i,'DBS'],[/emirates nbd|\benbd\b/i,'Emirates NBD'],[/\badcb\b|abu dhabi commercial/i,'ADCB'],[/first abu dhabi|\bfab\b/i,'FAB'],[/mashreq/i,'Mashreq'],[/dubai islamic/i,'Dubai Islamic'],[/rakbank/i,'RAKBANK'],[/bank of america/i,'Bank of America'],[/\bjpmorgan chase|\bchase bank\b/i,'Chase'],[/wells fargo/i,'Wells Fargo'],[/barclays/i,'Barclays'],[/revolut/i,'Revolut'],[/\bonecard\b/i,'OneCard'],[/airtel payments bank/i,'Airtel Payments Bank'],[/paytm payments bank/i,'Paytm Payments Bank']];
+const UAE_BANKS=/^(Emirates NBD|ADCB|FAB|Mashreq|Dubai Islamic|RAKBANK)$/;
+const BANK_FULL={SBI:'State Bank of India',HDFC:'HDFC Bank',ICICI:'ICICI Bank',Axis:'Axis Bank',Kotak:'Kotak Mahindra Bank',IndusInd:'IndusInd Bank','IDFC First':'IDFC First Bank',PNB:'Punjab National Bank',Canara:'Canara Bank','AU Bank':'AU Small Finance Bank',RBL:'RBL Bank',IDBI:'IDBI Bank',Citi:'Citibank',Amex:'American Express',DBS:'DBS Bank',FAB:'First Abu Dhabi Bank','Dubai Islamic':'Dubai Islamic Bank',Mashreq:'Mashreq Bank'};
+const CARD_HEAD=/credit card|credit limit|minimum (amount )?due|total (amount )?due|payment due date/i;
+function stmtHead(s){
+ let lines;
+ if(s.lines){
+  const L=s.lines.map(l=>l.replace(/\s+/g,' ').trim());
+  const amt=new RegExp(AMT_RE.source,'i');
+  let i=L.findIndex(l=>DATE_RE.test(l)&&amt.test(l));if(i<0)i=40;
+  lines=L.slice(0,Math.max(i,3)).concat(L.slice(0,300).filter(l=>/credit limit|minimum (amount )?due|total (amount )?due|payment due date|account type|currency/i.test(l)&&!DATE_RE.test(l)));
+ }else{
+  lines=[];
+  for(const t of s.tables||[]){const rows=(t||[]).map(r=>(r||[]).map(c=>c instanceof Date?'':String(c??'').trim()));let h=rows.findIndex(r=>mapCols(r));if(h<0)h=Math.min(rows.length,15);lines.push(...rows.slice(0,h+1).map(r=>r.filter(Boolean).join(' ')))}
+  if(s.head)lines.push(...s.head.split('\n'));
+ }
+ return lines.filter(Boolean).join('\n').slice(0,8000);
+}
+function detectStmt(s){
+ const head=stmtHead(s),file=String(s.name||'').replace(/[_\-.]+/g,' ');
+ const both=head+'\n'+file;
+ let bank=null;for(const [re,n] of BANKS){if(re.test(head)){bank=n;break}}
+ if(!bank)for(const [re,n] of BANKS){if(re.test(file)){bank=n;break}}
+ if(!bank){const m=head.match(/\b([A-Z][A-Za-z&'.-]+(?: [A-Z][A-Za-z&'.-]+){0,3} Bank)\b/);if(m&&m[1].length<=32)bank=m[1]}
+ const kind=CARD_HEAD.test(head)||/credit ?card|\bcc\b/i.test(file)?'card':'bank';
+ const type=kind==='card'?'credit card':/current (account|a\/?c)|\bcurrent\b/i.test(head)?'current':/saving/i.test(head)?'savings':/salary (account|a\/?c)/i.test(head)?'salary':'';
+ const lm=head.match(/(?:a\/?c|account|card)(?:\s*(?:no|number|num))?\.?\s*[:#.,]?\s*[Xx*•\d][Xx*•\d -]{2,24}?(\d{4})\b/i);
+ const last4=lm?lm[1]:'';
+ let cur=null;
+ if(/\bAED\b|dirham/i.test(head))cur='AED';else if(/\bUSD\b|US\$/i.test(head))cur='USD';else if(/\bEUR\b|€/.test(head))cur='EUR';else if(/\bINR\b|₹|rupee/i.test(head))cur='INR';
+ else if(bank&&UAE_BANKS.test(bank))cur='AED';
+ let limit=0;
+ for(const l of head.split('\n')){const m=l.match(/(^|[^a-z])credit limit\s*[:\-]?\s*(?:rs\.?|inr|₹|aed|usd|\$|€)?\s*([\d,]+(?:\.\d+)?)/i);if(m&&!/available\s*$/i.test(l.slice(0,m.index+m[1].length))){limit=num(m[2]);break}}
+ return {kind,bank,type,last4,cur:cur||MC,curFound:!!cur,limit};
+}
+const acctTaken=n=>S.accts.some(a=>a.name.toLowerCase()===n.toLowerCase())||/^credit card$/i.test(n);
+function suggestName(d,kind){
+ if(kind==='card')return d.bank?d.bank.replace(/\s+bank$/i,'').slice(0,28).trim()+' credit card':'Credit card';
+ const ty=d.type&&d.type!=='credit card'?d.type:'';
+ const bk=d.bank?d.bank.replace(/\s+bank$/i,'').slice(0,40-(ty||'account').length-8).trim():'';
+ let base=bk?bk+' '+(ty||'account'):(ty?ty+' account':'Bank account');
+ base=base.charAt(0).toUpperCase()+base.slice(1);
+ if(!acctTaken(base))return base;
+ if(d.last4&&!acctTaken(base+' ••'+d.last4))return base+' ••'+d.last4;
+ for(let i=2;i<10;i++)if(!acctTaken(base+' '+i))return base+' '+i;
+ return base;
+}
+function matchAcct(d){
+ const hints=(sess&&sess.vault.settings.acctHints)||{};let best=null,bs=0;
+ for(const a of S.accts){
+  const n=a.name.toLowerCase(),h=hints[a.name]||{};let sc=0;
+  if(d.bank&&(n.includes(d.bank.toLowerCase())||h.bank===d.bank))sc+=2;
+  if(d.type&&d.type!=='credit card'&&(n.includes(d.type)||h.type===d.type))sc+=1;
+  if(d.last4&&h.last4)sc+=h.last4===d.last4?4:-6;
+  if(d.curFound&&a.cur!==d.cur)sc-=3;
+  if(sc>bs){bs=sc;best=a}
+ }
+ return bs>=2?best.name:null;
+}
+function txFor(s,isCard){
+ if(s.lines)return linesTx(s.lines);
+ let best=[];for(const t of s.tables||[]){const x=tableTx(t,isCard);if(x.length>best.length)best=x}return best;
+}
+// Opening and closing balance, from the balance column next to each line, where there is one.
+function balOf(tx){
+ let seq=tx.slice();if(seq.length>1&&seq[0].date>seq[seq.length-1].date)seq.reverse();
+ const f=seq.find(t=>t.bal!=null),l=[...seq].reverse().find(t=>t.bal!=null);
+ if(!f)return null;
+ return {open:Math.round((f.dir==='out'?f.bal+f.amt:f.bal-f.amt)*100)/100,openDate:f.date,close:l.bal,closeDate:l.date};
+}
+function stmtCardCur(){return S.card.nameRaw?S.card.cur:(stmt.det.curFound?stmt.det.cur:S.card.cur)}
+function applyStmt(){
+ const s=stmt,isCard=s.kind==='card';
+ const tx=txFor(s,isCard);
+ s.bal=isCard?null:balOf(tx);
+ let acct,newAcct=null;
+ if(isCard)acct='Credit card';
+ else if(s.to==='__new'){acct=s.newName.trim()||'New account';newAcct={name:acct,cur:s.newCur}}
+ else acct=s.to;
+ buildReview(s.name,acct,tx,s.lines,'file',newAcct,isCard?stmtCardCur():null);
+ if(!$('#review').hidden)renderAcctPanel();
+}
+function detLine(){
+ const d=stmt.det,b=stmt.bal,bits=[];
+ if(d.bank)bits.push(BANK_FULL[d.bank]||d.bank);
+ if(d.type)bits.push((d.type==='credit card'?'credit card':d.type+' account')+(d.last4?' ending '+d.last4:''));else if(d.last4)bits.push('number ending '+d.last4);
+ if(d.curFound)bits.push('amounts in '+CUR[d.cur].name+'s');
+ let t=bits.length?'Found in the file: '+bits.join(', ')+'.':"The file doesn't say which bank it's from, so check the account above.";
+ if(b&&stmt.kind!=='card')t+=` Balance ${money2(b.close,imp.cur)} on ${fdatey(b.closeDate)}.`;
+ if(stmt.kind==='card'&&d.limit)t+=` Credit limit ${money(d.limit,imp.cur)}.`;
+ return t;
+}
+function renderAcctPanel(){
+ const s=stmt,isCard=s.kind==='card',names=S.accts.map(a=>a.name),full=names.length>=5;
+ let h=`<div class="f"><label for="rv-kind">This statement is for</label><select id="rv-kind" class="inp"><option value="bank"${isCard?'':' selected'}>A bank account or its debit card</option><option value="card"${isCard?' selected':''}>A credit card</option></select></div>`;
+ if(isCard){
+  h+=S.card.nameRaw?`<div class="f"><span class="flab">Goes to</span><p class="small">Your credit card, <b>${esc(S.card.name)}</b>. The tracker keeps one credit card, so entries from another card are added to it too.</p></div>`
+   :`<div class="f"><label for="rv-cname">Name your credit card</label><input id="rv-cname" class="inp" maxlength="40" autocomplete="off" value="${esc(s.cardName)}"></div>`;
+ }else{
+  h+=`<div class="f"><label for="rv-to">Add to</label><select id="rv-to" class="inp">${names.map(n=>`<option value="${esc(n)}"${n===s.to?' selected':''}>${esc(n)}</option>`).join('')}<option value="__new"${s.to==='__new'?' selected':''}${full?' disabled':''}>${full?'A new account (you have 5, the most allowed)':'A new account'}</option></select></div>`;
+  if(s.to==='__new')h+=`<div class="f"><label for="rv-name">Name of the new account</label><input id="rv-name" class="inp" maxlength="40" autocomplete="off" value="${esc(s.newName)}"></div><div class="f"><label for="rv-cur">Its currency</label><select id="rv-cur" class="inp">${curOpts(s.newCur)}</select></div>`;
+ }
+ h+=`<p class="small rv-det">${esc(detLine())}</p><div class="err" id="rv-err" role="alert"></div>`;
+ $('#rv-acct').innerHTML=h;
+}
+$('#rv-acct').addEventListener('change',e=>{
+ if(!stmt)return;const id=e.target.id;
+ if(id==='rv-kind'){stmt.kind=e.target.value;if(stmt.kind==='bank'&&!stmt.to)stmt.to=matchAcct(stmt.det)||(S.accts.length>=5?S.accts[0].name:'__new')}
+ else if(id==='rv-to')stmt.to=e.target.value;
+ else if(id==='rv-cur')stmt.newCur=curOf(e.target.value);
+ else return;
+ applyStmt();
+});
+$('#rv-acct').addEventListener('input',e=>{
+ if(!stmt||!imp)return;
+ if(e.target.id==='rv-name'){stmt.newName=e.target.value;if(imp.newAcct){imp.newAcct.name=imp.acct=e.target.value.trim()||'New account';$('#rv-h').textContent=`${imp.rows.length} entries for ${imp.acct} (new account)`}}
+ if(e.target.id==='rv-cname')stmt.cardName=e.target.value;
+});
 const RULES=[[/swiggy|zomato|eatsure|domino|pizza|kfc|mcdonald|starbucks|cafe|restaurant|biryani|burger|chai|bakery|food|dine/i,'eating'],[/bigbasket|blinkit|zepto|instamart|dmart|grocer|supermarket|jiomart|fresh|milk|vegetable|kirana/i,'grocer'],[/uber|ola\b|olacabs|rapido|metro|irctc|redbus|petrol|fuel|hpcl|bpcl|iocl|indian oil|fastag|parking|namma yatri/i,'transport'],[/indigo|air india|vistara|akasa|makemytrip|goibibo|cleartrip|airbnb|oyo|yatra|ixigo/i,'travel'],[/amazon|flipkart|myntra|ajio|meesho|nykaa|decathlon|croma|reliance digital|ikea|tata cliq/i,'shopping'],[/netflix|spotify|youtube|prime video|hotstar|apple\.com|icloud|google ?one|google play|chatgpt|openai|subscription/i,'subscri'],[/airtel|jio|vodafone|\bvi\b|bsnl|recharge|postpaid|prepaid/i,'mobile'],[/electricity|bescom|kseb|tneb|msedcl|water|gas|broadband|fibernet|act fibre|utility|bill ?pay/i,'utilit'],[/\brent\b|landlord|nobroker|housing|maintenance/i,'rent'],[/apollo|pharm|medplus|1mg|hospital|clinic|doctor|diagnostic|lab\b|health|medical/i,'health'],[/movie|bookmyshow|pvr|inox|steam|playstation|netflix/i,'entertain'],[/gym|cult\.?fit|fitness|yoga/i,'fitness'],[/school|college|course|udemy|coursera|tuition|exam|education|book/i,'educat'],[/insurance|\blic\b|premium/i,'insur'],[/gift|donation|charity|temple/i,'gift']];
 const INV_RE=/\bsip\b|mutual fund|zerodha|groww|\bcoin\b|bse star|ppfas|parag parikh|liquid fund|icclearing|nse clearing|kuvera|indmoney/i;
 const CARD_RE=/credit card|card payment|cc payment|cred club|\bcred\b|ccpay|card bill|autopay.*card/i;
@@ -857,9 +1034,14 @@ function scrub(s){
   .replace(/\s{2,}/g,' ').trim();
 }
 function stmtSays(desc){return scrub(cleanDesc(desc))}
+// A move to or from one of the person's own accounts. A word of an account's name alone isn't
+// enough (a shop can share a word with a bank's name), so the line must also read as a transfer,
+// or carry the last 4 digits remembered for that account.
+const XFER_RE=/\b(neft|imps|rtgs|ift|trf|transfer|fund|by\s+clg|to\s+a\/?c|from\s+a\/?c)\b/i;
 function ownMatch(desc,acct){
- const others=S.accts.filter(a=>a.name!==acct);
- for(const a of others){const words=a.name.split(/\s+/).filter(w=>w.length>=3&&!GENERIC_WORD.test(w));if(words.some(w=>new RegExp('\\b'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i').test(desc)))return a.name}
+ const others=S.accts.filter(a=>a.name!==acct),hints=(sess&&sess.vault.settings.acctHints)||{};
+ for(const a of others){const h=hints[a.name];if(h&&h.last4&&new RegExp('(?:[x*X•]|\\b)'+h.last4+'\\b').test(desc))return a.name}
+ if(XFER_RE.test(desc))for(const a of others){const words=a.name.split(/\s+/).filter(w=>w.length>=3&&!GENERIC_WORD.test(w));if(words.some(w=>new RegExp('\\b'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i').test(desc)))return a.name}
  if(SELF_RE.test(desc))return others.length===1?others[0].name:(others[0]?others[0].name:'');
  return null;
 }
@@ -889,9 +1071,9 @@ function guessAs(t,isCard,acct){
  if(own!==null)return {as:'move',other:own,why:t.dir==='out'?'To your own account':'From your own account'};
  return {as:t.dir==='out'?'spend':'income'};
 }
-function buildReview(name,acct,tx,lines,how,newAcct){
+function buildReview(name,acct,tx,lines,how,newAcct,cardCur){
  const isCard=acct==='Credit card';
- const cur=isCard?S.card.cur:newAcct?newAcct.cur:((S.accts.find(a=>a.name===acct)||{}).cur||MC);
+ const cur=isCard?(cardCur||S.card.cur):newAcct?newAcct.cur:((S.accts.find(a=>a.name===acct)||{}).cur||MC);
  const prevText=imp&&imp.name===name?imp.text:null;
  imp={name,acct,isCard,cur,newAcct,rows:[],text:null,how};
  const rows=tx.filter(t=>t.date&&t.amt>0&&t.amt<1e8).map((t,i)=>{
@@ -902,8 +1084,7 @@ function buildReview(name,acct,tx,lines,how,newAcct){
  }).sort((a,b)=>a.date-b.date);
  imp.rows=rows;imp.text=lines?mask(lines.join('\n')).slice(0,90000):prevText;
  if(!rows.length){
-  sstat(`<svg><use href="#i-alert"/></svg><div>No transactions were found in <b>${esc(name)}</b>. Try the CSV or Excel download from your bank.</div>`);
-  $('#review').hidden=true;return}
+  $('#review').hidden=true;sfail(`No transactions were found in ${name}. Try the CSV or Excel download from your bank.`);return}
  sstat('');renderReview();
  $('#review').hidden=false;$('#review').scrollIntoView({behavior:RM?'auto':'smooth',block:'start'});
 }
@@ -925,7 +1106,7 @@ function detailCell(x){
 const detailHead=()=>imp.isCard?'Category, source or paid from':'Category, type or account';
 function renderReview(){
  const r=imp.rows,first=r[0].date,lastD=r[r.length-1].date;
- $('#rv-h').textContent=`${r.length} entries from ${imp.acct}${imp.newAcct?' (new account)':''}`;
+ $('#rv-h').textContent=`${r.length} entries for ${imp.acct}${imp.newAcct?' (new account)':''}`;
  const nd=r.filter(x=>x.dup).length;
  $('#rv-sub').textContent=`${imp.name} · ${fdatey(first)} to ${fdatey(lastD)} · amounts in ${CUR[imp.cur].name}s. ${nd?nd+' already in your tracker and switched off.':'None of these are in your tracker yet.'}`;
  const pms=S.pms.length?S.pms:['UPI'];
@@ -957,23 +1138,44 @@ $('#rv-tbl').addEventListener('change',e=>{
 $('#rv-tbl').addEventListener('input',e=>{if(!imp||!e.target.classList.contains('rd'))return;const tr=e.target.closest('tr[data-i]');imp.rows.find(r=>r.i===+tr.dataset.i).desc=e.target.value});
 $('#rv-all').onclick=()=>{imp.rows.forEach(x=>x.on=!x.dup&&x.as!=='skip');renderReview()};
 $('#rv-none').onclick=()=>{imp.rows.forEach(x=>x.on=false);renderReview()};
-$('#rv-cancel').onclick=()=>{imp=null;$('#review').hidden=true;$('#rv-tbl').innerHTML='';sstat('')};
+$('#rv-cancel').onclick=()=>{imp=null;stmt=null;$('#review').hidden=true;$('#rv-tbl').innerHTML='';sstat('')};
 const r2=n=>Math.round(n*100)/100;
 $('#rv-go').onclick=async()=>{
- const p=picked(),sel=p.sel;if(!sel.length)return;const by=p.by;
- const ok=await ask({title:`Add ${sel.length} ${sel.length===1?'entry':'entries'} to your tracker?`,body:`${pickedLine(p)}.${imp.newAcct?` This also adds ${imp.newAcct.name} to your accounts.`:''} Your dashboard and monthly figures update straight away, and you can delete any entry later on the Transactions page.`,ok:'Add entries'});
+ const p=picked(),sel=p.sel;if(!sel.length)return;const by=p.by,s=stmt,err=$('#rv-err');if(err)err.textContent='';
+ const fail=m=>{if(err){err.textContent=m;err.scrollIntoView({behavior:RM?'auto':'smooth',block:'nearest'})}toast(m)};
+ if(imp.newAcct){
+  const nm=cell(String(s?s.newName:imp.newAcct.name).trim()).slice(0,40);
+  if(!nm)return fail('Give the new account a name.');
+  if(acctTaken(nm))return fail(/^credit card$/i.test(nm)?'Pick another name. Credit card is the name of your card.':`You already have an account called ${nm}. Pick it under Add to instead.`);
+  if(S.accts.length>=5)return fail('You already have 5 accounts. Pick one under Add to, or remove one on the Accounts page.');
+  imp.newAcct.name=imp.acct=nm;
+ }
+ const b=s&&!imp.isCard?s.bal:null,ex=imp.newAcct?null:S.accts.find(a=>a.name===imp.acct);
+ const setBal=b&&(imp.newAcct||(ex&&(!pdate(ex.bankDate)||pdate(ex.bankDate)<b.closeDate)));
+ const cardName=imp.isCard&&!S.card.nameRaw&&s?cell(String(s.cardName||'').trim()).slice(0,40)||'Credit card':'';
+ const extra=[imp.newAcct?`This also adds ${imp.newAcct.name} to your accounts.`:'',setBal?`${imp.newAcct?'Its':`${imp.acct}'s`} bank balance is set to ${money2(b.close,imp.cur)} on ${fdatey(b.closeDate)}, from the statement.`:'',cardName?`Your credit card is set up as ${cardName}${s.det.limit?`, with a limit of ${money(s.det.limit,imp.cur)}`:''}.`:''].filter(Boolean).join(' ');
+ const ok=await ask({title:`Add ${sel.length} ${sel.length===1?'entry':'entries'} to your tracker?`,body:`${pickedLine(p)}.${extra?' '+extra:''} Your dashboard and monthly figures update straight away, and you can delete any entry later on the Transactions page.`,ok:'Add entries'});
  if(!ok)return;
- const b=$('#rv-go');b.disabled=true;b.innerHTML='<span class="spin"></span> Adding…';
+ const btn=$('#rv-go');btn.disabled=true;btn.innerHTML='<span class="spin"></span> Adding…';
  const acct=imp.isCard?'':imp.acct,note=`From ${imp.acct} statement`,cur=imp.cur;
  const txt=s=>cell(scrub(s));
  try{
   if(imp.newAcct){
    if(S.accts.length>=5)throw {form:'You already have 5 accounts. Remove one on the Accounts page first.'};
    const row=(S.acctHead>=0?S.acctHead:3)+2+S.accts.length;
-   await call(SRV,'update_values',{range:`Accounts!A${row}:A${row}`,values:[[cell(imp.newAcct.name)]]});
+   await call(SRV,'update_values',{range:`Accounts!A${row}:C${row}`,values:[[cell(imp.newAcct.name),b?b.open:'',b?iso(b.openDate):'']]});
+   if(b)await call(SRV,'update_values',{range:`Accounts!K${row}:L${row}`,values:[[b.close,iso(b.closeDate)]]});
    await call(SRV,'update_values',{range:`Accounts!N${row}:N${row}`,values:[[imp.newAcct.cur]]});
    imp.newAcct=null;
+  }else if(ex&&b){
+   if(ex.open==null)await call(SRV,'update_values',{range:`Accounts!B${ex.row}:C${ex.row}`,values:[[b.open,iso(b.openDate)]]});
+   if(setBal)await call(SRV,'update_values',{range:`Accounts!K${ex.row}:L${ex.row}`,values:[[b.close,iso(b.closeDate)]]});
   }
+  if(cardName){
+   await call(SRV,'update_values',{range:"'Credit card'!B4:B5",values:[[cardName],[s.det.limit||'']]});
+   await call(SRV,'update_values',{range:"'Credit card'!B9:B9",values:[[cur]]});
+  }
+  if(s&&!imp.isCard){const st=sess.vault.settings;st.acctHints=st.acctHints||{};st.acctHints[imp.acct]={bank:s.det.bank||'',type:s.det.type||'',last4:s.det.last4||''}}
   if(by.spend.length)await call(SRV,'append_values',{range:'Spending!A1:H1',values:by.spend.map(x=>[serial(x.date),txt(x.desc)||'Statement entry',cell(x.cat),x.amt,cell(x.pm),cell(note),cell(acct),cur])});
   if(by.income.length)await call(SRV,'append_values',{range:'Income!A1:F1',values:by.income.map(x=>[serial(x.date),cell(x.src),x.amt,txt(x.desc),cell(acct),cur])});
   if(by.inv.length)await call(SRV,'append_values',{range:'Investments!A1:G1',values:by.inv.map(x=>[serial(x.date),txt(x.desc)||'Investment',cell(x.itype),x.amt,cell(note),cell(acct),cur])});
@@ -985,9 +1187,9 @@ $('#rv-go').onclick=async()=>{
   sess.vault.imports=sess.vault.imports.slice(-60);
   saveVault().catch(()=>{});
   toast(`Added ${sel.length} ${sel.length===1?'entry':'entries'} from the statement.`);
-  imp=null;$('#review').hidden=true;$('#rv-tbl').innerHTML='';
+  imp=null;stmt=null;$('#review').hidden=true;$('#rv-tbl').innerHTML='';
   await load();renderHist();
- }catch(err){b.disabled=false;updGo();toast(err&&err.form?err.form:saveErr(err))}
+ }catch(e){btn.disabled=false;updGo();fail(e&&e.form?e.form:saveErr(e))}
 };
 
 /* =========== settings =========== */
@@ -1240,7 +1442,7 @@ $('#d-ren').onclick=async()=>{
  try{const q=await nat(NATIVE.updateProfile(p.id,{name}));p.name=q.name;const i=profiles.findIndex(x=>x.id===p.id);if(i>=0)profiles[i]=q;$('#whoname').textContent=q.name;$('#whoav').textContent=q.name.charAt(0).toUpperCase();renderSettings();toast('Renamed to '+q.name+'.')}catch(e){toast(connMsg(e))}
 };
 $('#d-out').onclick=()=>lock();
-$('#d-hist').onclick=async()=>{const ok=await ask({title:'Delete statement history?',body:'This clears the list of statements you\'ve added. Entries already added stay in your tracker.',ok:'Delete history',danger:true});if(!ok)return;sess.vault.imports=[];try{await saveVault();renderHist();toast('Statement history deleted.')}catch(e){toast(connMsg(e))}};
+$('#d-hist').onclick=async()=>{const ok=await ask({title:'Delete statement history?',body:'This clears the list of statements you\'ve added. Entries already added stay in your tracker.',ok:'Delete history',danger:true});if(!ok)return;sess.vault.imports=[];delete sess.vault.settings.acctHints;try{await saveVault();renderHist();toast('Statement history deleted.')}catch(e){toast(connMsg(e))}};
 $('#d-acct').onclick=async()=>{
  const p=sess.p;
  const ok=await ask({title:`Delete the account "${p.name}"?`,body:'All its entries, limits, accounts and settings are deleted from this computer and from your backup. Its Excel copy in your folder is deleted too.',confirmText:p.name,ok:'Delete account',danger:true});
@@ -1288,6 +1490,6 @@ applyTheme();
  const t0=performance.now();
  scrWelcome();
  const left=(RM?250:1750)-(performance.now()-t0);if(left>0)await wait(left);
- showAuth();$('#splash').classList.add('out');setTimeout(()=>$('#splash').remove(),600);
+ if(!sess)showAuth();$('#splash').classList.add('out');setTimeout(()=>$('#splash').remove(),600);
 })();
 }

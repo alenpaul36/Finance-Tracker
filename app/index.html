@@ -170,6 +170,10 @@ main{padding:22px 30px 40px;max-width:1340px;width:100%}
 .f.wide{grid-column:1/-1}
 .f label,.flab{font-size:13px;font-weight:550;color:var(--ink2)}
 .panel>.flab{display:block}
+.rvacct{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px 16px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--panel2);margin:4px 0 16px}
+.rvacct .rv-det,.rvacct .err{grid-column:1/-1;margin:0}
+.rvacct .err:empty{display:none}
+.rvacct p.small{margin:0}
 .f input,.f select,.f textarea,.inp{height:44px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:0 12px;font-size:16px;width:100%;transition:border-color .15s,box-shadow .15s}
 .f textarea{height:72px;padding:10px 12px;resize:vertical}
 .f input:focus,.f select:focus,.f textarea:focus,.inp:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px color-mix(in oklab,var(--teal) 22%,transparent)}
@@ -405,6 +409,7 @@ dialog.wide{width:min(94vw,620px)}
  <symbol id="i-r" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
  <symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5 2.8 19.5h18.4z"/><path d="M12 10v4.2M12 17h.01"/></g></symbol>
+ <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
  <symbol id="i-out" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 16l4-4-4-4M14 12H4"/></g></symbol>
  <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3c.8 4.6 2.4 6.2 7 7-4.6.8-6.2 2.4-7 7-.8-4.6-2.4-6.2-7-7 4.6-.8 6.2-2.4 7-7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
@@ -559,17 +564,15 @@ dialog.wide{width:min(94vw,620px)}
     <div class="panel">
      <h2>Add a bank or card statement</h2>
      <p class="sub">CSV, Excel or PDF from your bank's website or email. The file is read on this device and is never saved anywhere.</p>
-     <div class="f"><label for="skind">Kind of statement</label><select id="skind"><option value="bank">Savings or current account, including its debit card</option><option value="card">Credit card</option></select></div>
-     <div class="f" id="sacctf"><label for="sacct">Which account</label><select id="sacct"></select></div>
-     <div class="f" id="snewf" hidden><label for="snew">Name the new account</label><div class="amount"><select id="snewcur" aria-label="Currency of the new account"></select><input id="snew" maxlength="40" autocomplete="off" placeholder="For example, Main savings"></div></div>
      <label class="drop" id="drop" for="sfile"><svg aria-hidden="true"><use href="#i-up"/></svg><b>Choose a statement</b><span>or drop the file here</span></label>
-     <input type="file" id="sfile" accept=".csv,.txt,.xlsx,.pdf" hidden>
-     <div id="sstatus"></div>
+     <input type="file" id="sfile" accept=".csv,.txt,.xls,.xlsx,.pdf" hidden>
+     <div id="sstatus" aria-live="polite"></div>
     </div>
     <div class="panel">
      <h2>How it works</h2><p class="sub">Nothing is added until you press Add</p>
      <ol class="steps">
-      <li>Pick the kind of statement and the account it belongs to, then choose the file.</li>
+      <li>Choose the file. Finance Tracker works out the bank, whether it's a savings, current or credit card statement, and its currency.</li>
+      <li>Check the account it goes to. A new account is set up from the statement, with its balance, or you can rename it or pick one you already have.</li>
       <li>Check each line. Categories are suggested, and anything you already logged is switched off.</li>
       <li>Press Add. Spending, income, investments, card bills and moves between your accounts go to the right places, and your dashboard and monthly summary update straight away.</li>
      </ol>
@@ -580,6 +583,7 @@ dialog.wide{width:min(94vw,620px)}
    <div class="panel" id="review" hidden>
     <div class="ph"><h2 id="rv-h">Review</h2><button class="lk" type="button" id="rv-cancel">Discard this statement</button></div>
     <p class="sub" id="rv-sub"></p>
+    <div class="rvacct" id="rv-acct"></div>
     <div class="tools">
      <button class="btn" type="button" id="rv-all">Select all new</button>
      <button class="btn" type="button" id="rv-none">Select none</button>
@@ -611,7 +615,7 @@ dialog.wide{width:min(94vw,620px)}
 
   <section class="view" id="v-accounts" hidden>
    <div class="panel" style="margin-bottom:18px">
-    <div class="ph"><h2>Bank accounts</h2><button class="btn" type="button" id="e-acct"><svg><use href="#i-bank"/></svg>Edit accounts</button></div><p class="sub">Expected balance adds up your logs. Gap is money the bank shows that isn't logged yet.</p>
+    <div class="ph"><h2>Bank accounts</h2><div class="tools" style="margin:0"><button class="btn" type="button" id="e-acct">Edit accounts</button><button class="btn pri" type="button" id="a-add"><svg><use href="#i-add"/></svg>Add account</button></div></div><p class="sub">Expected balance adds up your logs. Gap is money the bank shows that isn't logged yet.</p>
     <div class="scroll" id="accttbl"></div>
    </div>
    <div class="grid">
