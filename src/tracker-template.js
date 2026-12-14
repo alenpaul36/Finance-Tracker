@@ -32,11 +32,14 @@ const TABS = [
   { id: 101, title: 'Spending', cols: 7, color: { red: 0.94, green: 0.44, blue: 0.35 } },
   { id: 102, title: 'Income', cols: 5, color: { red: 0.12, green: 0.64, blue: 0.61 } },
   { id: 103, title: 'Investments', cols: 6, color: { red: 0.36, green: 0.42, blue: 0.75 } },
-  { id: 104, title: 'Credit card', cols: 9, color: { red: 0.95, green: 0.65, blue: 0.2 } },
+  { id: 104, title: 'Credit card', cols: 14, color: { red: 0.95, green: 0.65, blue: 0.2 } },
   { id: 105, title: 'Accounts', cols: 13, color: { red: 0.3, green: 0.6, blue: 0.4 } },
   { id: 106, title: 'Categories', cols: 7, color: { red: 0.5, green: 0.5, blue: 0.5 } },
   { id: 107, title: 'How to use', cols: 2, color: { red: 0.5, green: 0.5, blue: 0.5 } },
 ];
+// The Credit card tab: a table of cards (rows 5 to 12) and the bill payments (from row 17).
+const CARD_HEAD = ['Card name', 'Credit limit', 'Statement day', 'Payment due day', 'Owed on the start date', 'Start date', 'Currency', 'Ends in', 'Spent since then', 'Paid since then', 'Owed now', 'Available credit', 'Credit used', 'Next payment due'];
+const BILL_HEAD = ['Date', 'Amount paid', 'Paid from', 'Notes', 'Bank account', 'Card', 'Statement'];
 const SID = Object.fromEntries(TABS.map(t => [t.title, t.id]));
 
 function accountsRows() {
@@ -47,7 +50,7 @@ function accountsRows() {
       `=IF($A${r}="","",SUMIFS(Income!$C:$C,Income!$E:$E,$A${r},Income!$A:$A,">="&N($C${r})))`,
       `=IF($A${r}="","",SUMIFS(Spending!$D:$D,Spending!$G:$G,$A${r},Spending!$A:$A,">="&N($C${r})))`,
       `=IF($A${r}="","",SUMIFS(Investments!$D:$D,Investments!$F:$F,$A${r},Investments!$A:$A,">="&N($C${r}),Investments!$A:$A,"<="&TODAY()))`,
-      `=IF($A${r}="","",SUMIFS('Credit card'!$F:$F,'Credit card'!$I:$I,$A${r},'Credit card'!$E:$E,">="&N($C${r})))`,
+      `=IF($A${r}="","",SUMIFS('Credit card'!$B$17:$B,'Credit card'!$E$17:$E,$A${r},'Credit card'!$A$17:$A,">="&N($C${r})))`,
       `=IF($A${r}="","",SUMIFS($D$14:$D$200,$C$14:$C$200,$A${r},$A$14:$A$200,">="&N($C${r})))`,
       `=IF($A${r}="","",SUMIFS($D$14:$D$200,$B$14:$B$200,$A${r},$A$14:$A$200,">="&N($C${r})))`,
       `=IF($A${r}="","",IF($B${r}="","Add opening balance",$B${r}+$D${r}-$E${r}-$F${r}-$G${r}+$H${r}-$I${r}))`,
@@ -64,29 +67,26 @@ function values() {
   put('Spending!A1:G1', [['Date', 'Description', 'Category', 'Amount (₹)', 'Payment method', 'Notes', 'Bank account']]);
   put('Income!A1:E1', [['Date', 'Source', 'Amount (₹)', 'Notes', 'Bank account']]);
   put('Investments!A1:F1', [['Date', 'Investment', 'Type', 'Amount (₹)', 'Notes', 'Paid from']]);
-  put("'Credit card'!A1:B20", [
-    ['Credit card', ''],
-    ['Fill in the yellow cells once. Log card purchases on Spending with payment method Credit card, and bill payments on the right.', ''],
-    ['Card details', ''],
-    ['Card name', ''],
-    ['Credit limit (₹)', ''],
-    ['Statement date (day of month)', ''],
-    ['Payment due date (day of month)', ''],
-    ['Owed before you started logging (₹)', ''],
-    ['', ''],
-    ['Where the card stands', ''],
-    ['Spent on the card (all purchases logged)', '=SUMIFS(Spending!$D:$D,Spending!$E:$E,"Credit card")'],
-    ['Bill payments made', '=SUM($F$4:$F)'],
-    ['Owed now', '=N(B8)+B11-B12'],
-    ['Available credit', '=IF(B5="","",B5-B13)'],
-    ['Credit used', '=IF(N(B5)=0,"",B13/B5)'],
-    ['Next payment due', '=IF(B7="","",IF(DAY(TODAY())<=B7,DATE(YEAR(TODAY()),MONTH(TODAY()),B7),DATE(YEAR(EDATE(TODAY(),1)),MONTH(EDATE(TODAY(),1)),B7)))'],
-    ['', ''],
-    ['How the card is counted', ''],
-    ['Card purchases count as spending on the day you buy, so the bill payment is not counted again.', ''],
-    ['Paying the bill moves money from your bank to the card, which lowers what you owe.', ''],
+  // Credit cards: one row per card (up to 8), then the bill payments below.
+  const cardRows = [];
+  for (let r = 5; r <= 12; r++) {
+    const since = `">"&N($F${r})`;
+    cardRows.push(['', '', '', '', '', '', '', '',
+      `=IF($A${r}="","",SUMIFS(Spending!$D:$D,Spending!$E:$E,"Credit card",Spending!$G:$G,$A${r},Spending!$A:$A,${since}))`,
+      `=IF($A${r}="","",SUMIFS($B$17:$B,$F$17:$F,$A${r},$A$17:$A,${since}))`,
+      `=IF($A${r}="","",N($E${r})+$I${r}-$J${r})`,
+      `=IF(OR($A${r}="",N($B${r})=0),"",$B${r}-MAX($K${r},0))`,
+      `=IF(OR($A${r}="",N($B${r})=0),"",MAX($K${r},0)/$B${r})`,
+      `=IF(OR($A${r}="",$D${r}=""),"",IF(DAY(TODAY())<=$D${r},DATE(YEAR(TODAY()),MONTH(TODAY()),$D${r}),DATE(YEAR(EDATE(TODAY(),1)),MONTH(EDATE(TODAY(),1)),$D${r})))`]);
+  }
+  put("'Credit card'!A1:N4", [
+    ['Credit cards', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+    ['Add each card once. Card purchases go on Spending with payment method Credit card and the card name as the account. Bill payments go below.', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+    ['', '', '', '', '', '', '', '', '', '', '', '', '', ''],
+    CARD_HEAD,
   ]);
-  put("'Credit card'!E2:I3", [['Bill payments', '', '', '', ''], ['Date', 'Amount paid (₹)', 'Paid from', 'Notes', 'Bank account']]);
+  put("'Credit card'!A5:N12", cardRows);
+  put("'Credit card'!A15:G16", [['Bill payments', '', '', '', '', '', ''], BILL_HEAD]);
   put('Accounts!A1:M4', [
     ['Bank accounts', '', '', '', '', '', '', '', '', '', '', '', ''],
     ['Add each account once with its opening balance. Enter the balance your bank shows now in column K to see any gap.', '', '', '', '', '', '', '', '', '', '', '', ''],
@@ -102,7 +102,7 @@ function values() {
   put('Accounts!G14:H16', [
     ['Spending', '=COUNTIFS(Spending!$A$2:$A,"<>",Spending!$G$2:$G,"")'],
     ['Income', '=COUNTIFS(Income!$A$2:$A,"<>",Income!$E$2:$E,"")'],
-    ['Card bills', "=COUNTIFS('Credit card'!$E$4:$E,\"<>\",'Credit card'!$I$4:$I,\"\")"],
+    ['Card bills', "=COUNTIFS('Credit card'!$A$17:$A,\"<>\",'Credit card'!$E$17:$E,\"\")"],
   ]);
   const cat = [['Spending category', 'Monthly budget (₹)', 'What goes here', '', 'Payment method', '', 'Income source']];
   const n = Math.max(CATEGORIES.length, METHODS.length, SOURCES.length);
@@ -120,7 +120,7 @@ function values() {
     ['4', 'Log every purchase on Spending. Card purchases use payment method Credit card.'],
     ['5', 'Log money that comes in on Income.'],
     ['6', 'Log SIPs, FDs and other investments on Investments, so they count as savings, not spending.'],
-    ['7', 'Fill in the card details on the Credit card tab and log each bill payment on the right side of that tab.'],
+    ['7', 'Add each credit card on the Credit card tab and log each bill payment below the cards.'],
     ['8', 'Log transfers between your own accounts at the bottom of the Accounts tab, so they are not counted as spending.'],
     ['9', 'Dates use the calendar picker: double-click a date cell.'],
     ['10', 'Amounts are in rupees. Type numbers only, without the ₹ sign.'],
@@ -172,11 +172,10 @@ function format() {
   r.push(numFmt(grid(V, 1, LOG_ROWS, 0, 1), 'DATE', DATE), numFmt(grid(V, 1, LOG_ROWS, 3, 4), 'CURRENCY', RUPEE), dateRule(grid(V, 1, LOG_ROWS, 0, 1)));
   r.push(listRule(grid(V, 1, LOG_ROWS, 2, 3), `=Categories!$I$2:$I$${INVEST_TYPES.length + 1}`), listRule(grid(V, 1, LOG_ROWS, 5, 6), '=Accounts!$A$5:$A$9'));
   // Credit card
-  r.push(headerFmt(grid(C, 0, 1, 0, 2)), headerFmt(grid(C, 2, 3, 0, 2)), headerFmt(grid(C, 9, 10, 0, 2)), headerFmt(grid(C, 17, 18, 0, 2)));
-  r.push(headerFmt(grid(C, 1, 2, 4, 9)), headerFmt(grid(C, 2, 3, 4, 9)), ...widths(C, [300, 160, 30, 30, 110, 130, 140, 200, 160]));
-  r.push(fill(grid(C, 3, 8, 1, 2), PEACH), numFmt(grid(C, 4, 5, 1, 2), 'CURRENCY', RUPEE), numFmt(grid(C, 7, 8, 1, 2), 'CURRENCY', RUPEE));
-  r.push(numFmt(grid(C, 10, 14, 1, 2), 'CURRENCY', RUPEE), numFmt(grid(C, 14, 15, 1, 2), 'PERCENT', '0.0%'), numFmt(grid(C, 15, 16, 1, 2), 'DATE', DATE), bold(grid(C, 12, 13, 0, 2)));
-  r.push(numFmt(grid(C, 3, 1000, 4, 5), 'DATE', DATE), numFmt(grid(C, 3, 1000, 5, 6), 'CURRENCY', RUPEE), dateRule(grid(C, 3, 1000, 4, 5)), listRule(grid(C, 3, 1000, 8, 9), '=Accounts!$A$5:$A$9'));
+  r.push(headerFmt(grid(C, 0, 1, 0, 14)), headerFmt(grid(C, 3, 4, 0, 14)), headerFmt(grid(C, 14, 16, 0, 7)), ...widths(C, [180, 120, 100, 110, 130, 110, 90, 80, 120, 120, 120, 120, 100, 130]));
+  r.push(fill(grid(C, 4, 12, 0, 8), PEACH), numFmt(grid(C, 4, 12, 1, 2), 'CURRENCY', RUPEE), numFmt(grid(C, 4, 12, 4, 5), 'CURRENCY', RUPEE), numFmt(grid(C, 4, 12, 5, 6), 'DATE', DATE));
+  r.push(numFmt(grid(C, 4, 12, 8, 12), 'CURRENCY', RUPEE), numFmt(grid(C, 4, 12, 12, 13), 'PERCENT', '0.0%'), numFmt(grid(C, 4, 12, 13, 14), 'DATE', DATE));
+  r.push(numFmt(grid(C, 16, 1000, 0, 1), 'DATE', DATE), numFmt(grid(C, 16, 1000, 1, 2), 'CURRENCY', RUPEE), dateRule(grid(C, 16, 1000, 0, 1)), listRule(grid(C, 16, 1000, 4, 5), '=Accounts!$A$5:$A$9'), listRule(grid(C, 16, 1000, 5, 6), "='Credit card'!$A$5:$A$12"));
   // Accounts
   r.push(headerFmt(grid(A, 0, 1, 0, 13)), headerFmt(grid(A, 3, 4, 0, 13)), headerFmt(grid(A, 11, 12, 0, 5)), headerFmt(grid(A, 12, 13, 0, 5)), headerFmt(grid(A, 11, 13, 6, 8)));
   r.push(freeze(A, 4), ...widths(A, [160, 130, 110, 110, 110, 110, 120, 110, 110, 130, 130, 110, 150]));
@@ -206,4 +205,4 @@ function template({ title, timeZone }) {
   };
 }
 
-module.exports = { template, CATEGORIES, METHODS, SOURCES, INVEST_TYPES, TABS };
+module.exports = { template, CATEGORIES, METHODS, SOURCES, INVEST_TYPES, TABS, CARD_HEAD, BILL_HEAD };

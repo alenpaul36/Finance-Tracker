@@ -40,18 +40,83 @@ test('figures are worked out as the sheet version did', () => {
   s.setup();
   const p = s.createProfile('Personal');
   const c = (op, input) => s.call(p.id, op, input);
-  c('append_values', { range: 'Spending!A1:G1', values: [[46368, 'Lunch', 'Eating out and delivery', 450, 'Credit card', '', '']] });
-  c('update_values', { range: "'Credit card'!B4:B8", values: [['My card'], [100000], [19], [8], [20050]] });
+  c('append_values', { range: 'Spending!A1:G1', values: [[46368, 'Lunch', 'Eating out and delivery', 450, 'Credit card', '', 'My card']] });
+  c('update_values', { range: "'Credit card'!A5:E5", values: [['My card', 100000, 19, 8, 20050]] });
   c('update_values', { range: 'Accounts!A5:C5', values: [['Sample savings', 10000, '2026-12-01']] });
   c('append_values', { range: 'Income!A1:E1', values: [[46367, 'Salary', 60000, '', 'Sample savings']] });
-  c('append_values', { range: "'Credit card'!E3:I3", values: [[46369, 2000, 'Sample savings', '', 'Sample savings']] });
-  const card = Object.fromEntries(c('get_values', { range: "'Credit card'!A11:B16" }).values.map(r => [r[0], r[1]]));
-  assert.strictEqual(card['Owed now'], '₹18,500.00');
-  assert.strictEqual(card['Available credit'], '₹81,500.00');
-  assert.strictEqual(card['Credit used'], '18.5%');
-  assert.strictEqual(card['Next payment due'], '8 Jan 2027');
+  c('append_values', { range: "'Credit card'!A16:F16", values: [[46369, 2000, 'Sample savings', '', 'Sample savings', 'My card']] });
+  const card = c('get_values', { range: "'Credit card'!A5:N5" }).values[0];
+  assert.strictEqual(card[10], '₹18,500.00');
+  assert.strictEqual(card[11], '₹81,500.00');
+  assert.strictEqual(card[12], '18.5%');
+  assert.strictEqual(card[13], '8 Jan 2027');
   const acct = c('get_values', { range: 'Accounts!A5:J5' }).values[0];
   assert.strictEqual(acct[9], '₹68,000.00');
+});
+
+test('each card keeps its own balance, and a bill paid before the start date is not counted', () => {
+  const s = new Store({ dir: tmp('ft-'), protect: fakeProtect('pcA'), today: day });
+  s.setup();
+  const p = s.createProfile('Personal');
+  const c = (op, input) => s.call(p.id, op, input);
+  c('update_values', { range: "'Credit card'!A5:H6", values: [['Card A', 90000, 19, 8, 15000, '2026-11-30', 'INR', '1111'], ['Card B', 1000, 5, 25, 0, '', 'USD', '']] });
+  c('append_values', { range: 'Spending!A1:H1', values: [[46358, 'Shop', 'Shopping', 2000, 'Credit card', '', 'Card A', 'INR'], [46359, 'App', 'Subscriptions', 20, 'Credit card', '', 'Card B', 'USD']] });
+  // Paid on 26 Nov, before Card A's start date, against a balance from before tracking.
+  c('append_values', { range: "'Credit card'!A16:F16", values: [['2026-11-26', 55000, 'Bank', '', '', 'Card A']] });
+  let rows = c('get_values', { range: "'Credit card'!A5:N6" }).values;
+  assert.strictEqual(rows[0][10], '₹17,000.00');
+  assert.strictEqual(rows[0][11], '₹73,000.00');
+  assert.strictEqual(rows[0][12], '18.9%');
+  assert.strictEqual(rows[1][10], '$20.00');
+  assert.strictEqual(rows[1][12], '2.0%');
+  // Without a start date the bill counts, the card shows a credit balance, and use never goes below 0%.
+  c('update_values', { range: "'Credit card'!F5", values: [['']] });
+  rows = c('get_values', { range: "'Credit card'!A5:N5" }).values;
+  assert.strictEqual(rows[0][10], '-₹38,000.00');
+  assert.strictEqual(rows[0][11], '₹90,000.00');
+  assert.strictEqual(rows[0][12], '0.0%');
+  // Renaming a card carries its purchases and bills with it.
+  c('rename_card', { from: 'Card A', to: 'Gold' });
+  assert.strictEqual(c('get_values', { range: 'Spending!G2' }).values[0][0], 'Gold');
+  assert.strictEqual(c('get_values', { range: "'Credit card'!F17" }).values[0][0], 'Gold');
+  c('remove_card', { name: 'Gold' });
+  assert.strictEqual(c('get_values', { range: "'Credit card'!A5" }).values[0][0], 'Card B');
+});
+
+test('a statement can be taken back out, by its id or by the note an older version left', () => {
+  const s = new Store({ dir: tmp('ft-'), protect: fakeProtect('pcA'), today: day });
+  s.setup();
+  const p = s.createProfile('Personal');
+  const c = (op, input) => s.call(p.id, op, input);
+  c('update_values', { range: 'Accounts!A5:C5', values: [['Bank', 1000, '2026-11-01']] });
+  c('append_values', { range: 'Spending!A1:I1', values: [[46358, 'Shop', 'Shopping', 200, 'UPI', 'From Bank statement', 'Bank', 'INR', 'st1'], [46359, 'Kept', 'Shopping', 300, 'UPI', '', 'Bank', 'INR', '']] });
+  c('append_values', { range: 'Income!A1:G1', values: [[46358, 'Other', 900, 'x', 'Bank', 'INR', 'st1']] });
+  c('append_values', { range: 'Accounts!A14:F14', values: [[46358, 'Bank', 'Other', 50, 'From Bank statement', 'st1']] });
+  assert.deepStrictEqual(c('preview_import', { id: 'st1' }), { total: 3, count: { Spending: 1, Income: 1, Accounts: 1 } });
+  assert.strictEqual(c('undo_import', { id: 'st1' }).removed, 3);
+  assert.deepStrictEqual(c('get_values', { range: 'Spending!B2:B3' }).values, [['Kept']]);
+  assert.deepStrictEqual(c('get_values', { range: 'Accounts!A14:F14' }).values, []);
+  // Older imports: found by their note and dates.
+  c('append_values', { range: 'Spending!A1:H1', values: [[46360, 'Old', 'Shopping', 10, 'UPI', 'From Bank statement', 'Bank', 'INR']] });
+  const at = d => +new Date(2026, 11, d);
+  assert.strictEqual(c('preview_import', { acct: 'Bank', from: at(1), to: at(31) }).total, 1);
+  assert.strictEqual(c('undo_import', { acct: 'Bank', from: at(1), to: at(31) }).removed, 1);
+});
+
+test('a tracker from an older version moves its one card into the cards table', () => {
+  const { Book } = require('../../src/book');
+  const old = Book.create({ today: () => new Date(2026, 11, 13) });
+  const cc = old.tabs['Credit card'];
+  const v1 = [['Credit card'], ['note'], ['Card details', '', '', '', '', '', '', '', ''], ['Card name', 'Old card'], ['Credit limit', '₹50,000.00'], ['Statement date (day of month)', '19'], ['Payment due date (day of month)', '8'], ['Owed before you started logging', '₹1,000.00'], ['Card currency', 'INR']];
+  cc.length = 0; v1.forEach(r => cc.push(r));
+  cc[2][4] = 'Date'; cc[3][4] = '1 Dec 2026'; cc[3][5] = '₹500.00'; cc[3][6] = 'Bank'; cc[3][8] = 'Bank';
+  old.tabs.Spending.push(['2 Dec 2026', 'Shop', 'Shopping', '₹2,000.00', 'Credit card', '', '', 'INR']);
+  const b = new Book(JSON.parse(JSON.stringify(old.tabs)), { today: () => new Date(2026, 11, 13) });
+  b.tidy(); b.recalc();
+  assert.deepStrictEqual(b.get("'Credit card'!A5:B5")[0], ['Old card', '₹50,000.00']);
+  assert.strictEqual(b.get("'Credit card'!K5")[0][0], '₹2,500.00');
+  assert.deepStrictEqual(b.get("'Credit card'!A17:F17")[0], ['1 Dec 2026', '₹500.00', 'Bank', '', 'Bank', 'Old card']);
+  assert.strictEqual(b.get('Spending!G2')[0][0], 'Old card');
 });
 
 test('a row is deleted only if it still matches what the app showed', () => {

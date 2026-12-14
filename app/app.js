@@ -63,7 +63,7 @@ $$('.amode button,#modeseg button').forEach(b=>b.addEventListener('click',()=>se
 /* =========== calls to the local tracker =========== */
 // The main process keeps the tracker encrypted on this computer and answers the same reads and
 // writes the earlier spreadsheet version used, so the screens below work the same way.
-const WRITES=new Set(['append_values','update_values','delete_row']);
+const WRITES=new Set(['append_values','update_values','delete_row','undo_import','rename_card','remove_card']);
 async function call(server,tool,input){
  if(!NATIVE)throw {code:'no_native'};
  if(!SHEET)throw {code:'locked',message:'Open an account first.'};
@@ -314,22 +314,26 @@ function parse(raw){
  const invest=inv.map((r,i)=>({r,row:i+1})).slice(1).filter(({r})=>r[0]&&r[3]).map(({r,row})=>money0({k:'inv',row,raw:r,date:pdate(r[0]),desc:r[1]||'Investment',cat:r[2]||'',amt:num(r[3]),notes:r[4]||'',acct:r[5]||''},r[6])).filter(x=>x.date&&x.amt).map(x=>({...x,due:x.date>t}));
  const cats=[],pms=[],srcs=[],itypes=[];
  cat.slice(1).forEach((r,i)=>{if(r[0])cats.push({name:r[0],budget:num(r[1]),hint:r[2]||'',row:i+2});if(r[4])pms.push(r[4]);if(r[6])srcs.push(r[6]);if(r[8])itypes.push(r[8])});
- const lab={};cc.forEach(r=>{if(r[0])lab[String(r[0]).trim().toLowerCase()]=r[1]});
- const L=k=>{for(const x in lab)if(x.startsWith(k))return lab[x]};
- const bills=[];cc.forEach((r,i)=>{if(i<3)return;const d=pdate(r[4]);if(d&&num(r[5]))bills.push({date:d,amt:num(r[5]),from:r[6]||'',notes:r[7]||'',row:i+1,raw:(r||[]).slice(4,9)})});
- const card={name:L('card name')||'Credit card',nameRaw:L('card name')||'',limit:num(L('credit limit')),owed:num(L('owed now')),avail:num(L('available credit')),used:num(L('credit used'))/100,due:pdate(L('next payment due')),stmt:L('statement date')||'',dueDay:L('payment due date')||'',before:L('owed before')||'',cur:curOf(L('card currency')),bills};
+ // Credit cards: one row each (sheet rows 5 to 12), then the bill payments from row 17.
+ const cards=[];for(let i=4;i<=11;i++){const r=cc[i]||[];const nm=String(r[0]||'').trim();if(!nm)continue;
+  cards.push({name:nm,row:i+1,limit:num(r[1]),stmt:r[2]||'',dueDay:r[3]||'',before:r[4]===''||r[4]==null?'':num(r[4]),start:pdate(r[5]),cur:r[6]?curOf(r[6]):MC,last4:String(r[7]||'').replace(/\D/g,'').slice(-4),spent:num(r[8]),paid:num(r[9]),owed:num(r[10]),avail:/\d/.test(r[11]||'')?num(r[11]):null,used:/\d/.test(r[12]||'')?num(r[12])/100:null,due:pdate(r[13]),bills:[]})}
+ const cardFor=n=>cards.find(c=>c.name===n)||cards[0]||null;
+ const bills=[];cc.forEach((r,i)=>{if(i<16||!r)return;const d=pdate(r[0]);if(!d||!num(r[1]))return;const k=cardFor(String(r[5]||'').trim());
+  const b={k:'bill',date:d,amt:num(r[1]),from:r[2]||'',notes:r[3]||'',bank:r[4]||'',card:k?k.name:'',cur:k?k.cur:MC,row:i+1,raw:r.slice(0,7)};bills.push(b);if(k)k.bills.push(b)});
+ const tr=cc[12]||[];
+ const cardTot={owed:num(tr[10]),limit:num(tr[1]),avail:num(tr[11]),used:/\d/.test(tr[12]||'')?num(tr[12])/100:null,due:pdate(tr[13])};
  let hi=ac2.findIndex(r=>String(r[0]).trim()==='Account');
  const accts=[],moves=[];
  if(hi>=0){for(let i=hi+1;i<ac2.length;i++){const r=ac2[i];if(!r||!r[0])break;if(/^total/i.test(r[0]))break;accts.push({name:r[0],row:i+1,open:r[1]===''||r[1]==null?null:num(r[1]),openDate:r[2]||'',inc:num(r[3]),out:num(r[4]),inv:num(r[5]),bills:num(r[6]),mi:num(r[7]),mo:num(r[8]),expected:/\d/.test(r[9]||'')?num(r[9]):null,bank:/\d/.test(r[10]||'')?num(r[10]):null,bankDate:r[11]||'',gap:/\d/.test(r[12]||'')?num(r[12]):null,cur:curOf(r[13])})}}
  let mi=ac2.findIndex(r=>r&&String(r[0]).trim()==='Date'&&String(r[1]).trim()==='From');
- if(mi>=0){for(let i=mi+1;i<ac2.length;i++){const r=ac2[i];const d=pdate(r&&r[0]);if(!d)continue;const fa=accts.find(a=>a.name===r[1]);moves.push({date:d,from:r[1]||'',to:r[2]||'',amt:num(r[3]),cur:fa?fa.cur:MC,notes:r[4]||'',row:i+1,raw:r.slice(0,5)})}}
- return {spend,income,invest,cats,pms,srcs,itypes,card,accts,moves,acctHead:hi,rateRow,at:Date.now()};
+ if(mi>=0){for(let i=mi+1;i<ac2.length;i++){const r=ac2[i];const d=pdate(r&&r[0]);if(!d)continue;const fa=accts.find(a=>a.name===r[1]);moves.push({date:d,from:r[1]||'',to:r[2]||'',amt:num(r[3]),cur:fa?fa.cur:MC,notes:r[4]||'',row:i+1,raw:r.slice(0,6)})}}
+ return {spend,income,invest,cats,pms,srcs,itypes,cards,bills,cardTot,cardFor,accts,moves,acctHead:hi,rateRow,at:Date.now()};
 }
 async function load(){
  if(!sess||loading)return;
  loading=true;setSync('busy','Opening your tracker');$('#refresh').disabled=true;const me=sess;
  try{
-  const all=await Promise.all(['Spending!A1:H20000','Income!A1:F20000','Investments!A1:G20000',"'Credit card'!A1:I20000",'Accounts!A1:N20000','Categories!A1:L40'].map(r=>get(r)));
+  const all=await Promise.all(['Spending!A1:I20000','Income!A1:G20000','Investments!A1:H20000',"'Credit card'!A1:N20000",'Accounts!A1:N20000','Categories!A1:L40'].map(r=>get(r)));
   if(sess!==me)return;
   S=parse(all);clearNotice();
   buildMonths();fillAcctFilter();render();fillForm();fillStatementAcct();if(view==='preferences')renderCur();ratesOnOpen();
@@ -354,9 +358,11 @@ function buildMonths(){
  if(month<start||month>end)month=Math.min(Math.max(tk,start),end);
  sel.value=month;
 }
-const acctOf=x=>x.k==='spend'&&x.pm==='Credit card'?'Credit card':(x.acct||'');
+// A card purchase belongs to the card it names, or to the first card when it names none.
+const cardOfX=x=>{const k=S.cardFor(x.acct);return k?k.name:'Credit card'};
+const acctOf=x=>x.k==='spend'&&x.pm==='Credit card'?cardOfX(x):(x.acct||'');
 function fillAcctFilter(){
- const sel=$('#afilter');const names=[...new Set([...S.accts.map(a=>a.name),'Credit card'])];
+ const sel=$('#afilter');const names=[...new Set([...S.accts.map(a=>a.name),...(S.cards.length?S.cards.map(c=>c.name):['Credit card'])])];
  sel.innerHTML='<option value="">All accounts</option>'+names.map(a=>`<option>${esc(a)}</option>`).join('');
  if(!names.includes(afilter))afilter='';sel.value=afilter;
 }
@@ -387,16 +393,7 @@ function render(){
  $('#bsub').textContent='Your monthly limits, '+L+(afilter?', '+afilter+' only':'');
  const rows=S.cats.filter(c=>c.budget||st.byCat[c.name]).map(c=>({...c,spent:st.byCat[c.name]||0}));
  $('#bud').innerHTML=rows.filter(c=>c.budget).length?rows.filter(c=>c.budget).sort((a,b)=>(b.spent/(b.budget||1))-(a.spent/(a.budget||1))).map(budRow).join(''):'<div class="empty">No monthly limits yet. <a href="#budgets">Set your limits</a> to see them here.</div>';
- const c=S.card;
- const cardHTML=`<div class="ph"><h2>${esc(c.name)}</h2></div><p class="sub">Credit card, as of today</p>
-  <div class="big"><b>${money(c.owed,c.cur)}</b><span>owed now</span></div>
-  <div class="meter" data-tip="${esc('Credit used '+pct(c.used)+'. Warning level 30%.')}"><i class="${c.used>.3?'over':''}" style="width:${Math.min(100,Math.max(0,c.used*100))}%"></i><u style="left:30%"></u></div>
-  <div class="mlab"><span>${pct(c.used)} of limit used</span><span>30% warning level</span></div>
-  <div style="margin-top:10px">
-  <div class="kv"><span>Available credit</span><b>${money(c.avail,c.cur)}</b></div>
-  <div class="kv"><span>Credit limit</span><b>${money(c.limit,c.cur)}</b></div>
-  <div class="kv"><span>Next payment due</span><b>${c.due?esc(c.due.getDate()+' '+MONL[c.due.getMonth()]):'-'}</b></div></div>`;
- $('#card').innerHTML=cardHTML;$('#card2').innerHTML=cardHTML+`<div class="actions" style="margin-top:12px"><button class="btn" type="button" data-act="card">Edit card</button><button class="btn" type="button" data-act="bill">Log a bill payment</button></div>`+(c.bills.length?`<h3>Bill payments</h3>`+c.bills.map(b=>`<div class="kv"><span>${esc(fdate(b.date))} from ${esc(b.from||'-')}</span><b>${money(b.amt,c.cur)} <button class="del" type="button" data-del="bill:${b.row}" aria-label="Delete this bill payment"><svg><use href="#i-x"/></svg></button></b></div>`).join(''):`<p class="sub" style="margin-top:14px">No bill payments logged yet. Log them here so a card bill isn't counted as spending twice.</p>`);
+ $('#card').innerHTML=cardsTile();$('#card2').innerHTML=cardsPanel();
  const tot=S.accts.reduce((a,x)=>a+conv(x.bank||0,x.cur),0);
  $('#banks').innerHTML=`<div class="ph"><h2>Bank balances</h2><a href="#accounts">Details</a></div><p class="sub">Latest balance your bank showed</p>
   <div class="big"><b>${money(tot)}</b><span>across ${((n)=>n+(n===1?" account":" accounts"))(S.accts.filter(a=>a.bank!=null).length)}</span></div>`+
@@ -405,6 +402,48 @@ function render(){
  const rec=[...st.sp,...st.inc].sort((a,b)=>b.date-a.date||b.row-a.row).slice(0,8);
  $('#recent').innerHTML=rec.length?txTable(rec):`<div class="empty">Nothing logged for ${esc(L)}${afilter?' in '+esc(afilter):''} yet. <a href="#add">Add an entry</a> or <a href="#statements">add a statement</a>.</div>`;
  renderTx();renderBudgets(st);renderAccounts();renderAddSide(st);
+}
+/* =========== credit cards =========== */
+// What a card's balance means: owed, or money in credit when payments are more than the purchases logged.
+const owedTxt=(n,cur)=>n<0?money(-n,cur)+' in credit':money(n,cur);
+const dueTxt=d=>d?d.getDate()+' '+MONL[d.getMonth()]:'-';
+function meter(used,label){
+ const u=used==null?0:Math.max(0,used);
+ return `<div class="meter" data-tip="${esc('Credit used '+pct(u)+'. Warning level 30%.')}"><i class="${u>.3?'over':''}" style="width:${Math.min(100,u*100)}%"></i><u style="left:30%"></u></div>
+  <div class="mlab"><span>${label||pct(u)+' of limit used'}</span><span>30% warning level</span></div>`;
+}
+function cardsTile(){
+ const C=S.cards;
+ if(!C.length)return `<div class="ph"><h2>Credit cards</h2></div><div class="empty">No credit cards yet. <a href="#accounts">Add a card</a>, or add a card statement and it's set up for you.</div>`;
+ if(C.length===1){const c=C[0];return `<div class="ph"><h2>${esc(c.name)}</h2><a href="#accounts">Details</a></div><p class="sub">Credit card${c.last4?' ending '+esc(c.last4):''}, as of today</p>
+  <div class="big"><b class="${c.owed<0?'pos':''}">${esc(owedTxt(c.owed,c.cur))}</b><span>${c.owed<0?'paid ahead':'owed now'}</span></div>
+  ${c.limit?meter(c.used):''}
+  <div style="margin-top:10px">
+  <div class="kv"><span>Available credit</span><b>${c.avail!=null?money(c.avail,c.cur):'-'}</b></div>
+  <div class="kv"><span>Credit limit</span><b>${c.limit?money(c.limit,c.cur):'-'}</b></div>
+  <div class="kv"><span>Next payment due</span><b>${esc(dueTxt(c.due))}</b></div></div>${c.owed<0?creditHint(c):''}`}
+ const t=S.cardTot;
+ return `<div class="ph"><h2>Credit cards</h2><a href="#accounts">Details</a></div><p class="sub">${C.length} cards, as of today</p>
+  <div class="big"><b>${money(t.owed)}</b><span>owed across your cards</span></div>
+  ${t.limit?meter(t.used,pct(t.used||0)+' of your total limit used'):''}
+  <div style="margin-top:10px">${C.map(c=>`<div class="kv"><span>${esc(c.name)}${c.due&&c.owed>0?`<small style="display:block;color:var(--ink3)">Due ${esc(dueTxt(c.due))}</small>`:''}</span><b class="${c.owed<0?'pos':''}">${esc(owedTxt(c.owed,c.cur))}${c.used!=null?` <small style="color:var(--ink3);font-weight:500">${pct(Math.max(0,c.used))}</small>`:''}</b></div>`).join('')}</div>`;
+}
+function creditHint(c){
+ return `<p class="small" style="margin-top:10px">Payments are more than the purchases logged${c.start?' since '+esc(fdatey(c.start)):''}. If a bill paid off what you owed before you started logging, set the card's balance date and the amount owed on it.</p>`;
+}
+function cardsPanel(){
+ const C=S.cards;
+ const head=`<div class="ph"><h2>Credit cards</h2><div class="tools" style="margin:0"><button class="btn" type="button" data-act="bill"${C.length?'':' disabled'}>Log a bill payment</button><button class="btn pri" type="button" data-act="card-add"${C.length>=8?' disabled':''}><svg><use href="#i-add"/></svg>Add card</button></div></div>`;
+ if(!C.length)return head+`<div class="empty">No credit cards yet. Add a card here, or add a card statement and it's set up for you.</div>`;
+ const one=c=>`<div class="cardrow" data-card="${esc(c.name)}"><div class="ph" style="margin-bottom:4px"><h3 style="margin:0">${esc(c.name)}</h3><div class="tools" style="margin:0"><button class="btn" type="button" data-card-edit="${esc(c.name)}">Edit</button><button class="btn" type="button" data-card-del="${esc(c.name)}" aria-label="Remove ${esc(c.name)}">Remove</button></div></div>
+  <p class="sub">${esc(CUR[c.cur].name)}${c.last4?' · ending '+esc(c.last4):''}${c.start?' · counted from '+esc(fdatey(c.start)):''}</p>
+  <div class="big"><b class="${c.owed<0?'pos':''}">${esc(owedTxt(c.owed,c.cur))}</b><span>${c.owed<0?'paid ahead':'owed now'}</span></div>
+  ${c.limit?meter(c.used):''}
+  <div class="kv"><span>Available credit</span><b>${c.avail!=null?money(c.avail,c.cur):'-'}</b></div>
+  <div class="kv"><span>Credit limit</span><b>${c.limit?money(c.limit,c.cur):'-'}</b></div>
+  <div class="kv"><span>Next payment due</span><b>${esc(dueTxt(c.due))}</b></div>${c.owed<0?creditHint(c):''}</div>`;
+ const bills=S.bills.slice().sort((a,b)=>b.date-a.date);
+ return head+C.map(one).join('<hr class="sep">')+(bills.length?`<h3>Bill payments</h3>`+bills.map(b=>`<div class="kv"><span>${esc(fdate(b.date))}${C.length>1?' to '+esc(b.card):''} from ${esc(b.from||'-')}</span><b>${money2(b.amt,b.cur)} <button class="del" type="button" data-del="bill:${b.row}" aria-label="Delete this bill payment"><svg><use href="#i-x"/></svg></button></b></div>`).join(''):`<p class="sub" style="margin-top:14px">No bill payments logged yet. Log them here so a card bill isn't counted as spending twice.</p>`);
 }
 function budRow(c){
  const r=c.budget?c.spent/c.budget:0,over=c.budget&&c.spent>c.budget;
@@ -507,8 +546,7 @@ function fillForm(){
  $('#pm').innerHTML=opts(S.pms.length?S.pms:['UPI'],pv||'UPI');
  $('#src').innerHTML=opts(S.srcs.length?S.srcs:['Salary','Other'],sv||'Salary');
  $('#itype').innerHTML=opts(S.itypes.length?S.itypes:['SIP','Other'],tv||'SIP');
- const accs=S.accts.map(a=>a.name);
- $('#acct').innerHTML=accs.length?opts(accs,av||accs[0]):'<option value="">No accounts yet</option>';
+ acctSel(av);
  $('#ecur').innerHTML=CODES.map(c=>`<option value="${c}">${c}</option>`).join('');autoCur();
  if(!$('#date').value)$('#date').value=iso(today());
  $('#chips').innerHTML=QUICK.filter(q=>S.cats.some(c=>c.name===q)).map(q=>`<button type="button" class="chip" data-c="${esc(q)}" aria-pressed="${q===$('#cat').value}">${esc(q.replace(' and delivery','').replace(' and fuel',''))}</button>`).join('');
@@ -516,7 +554,13 @@ function fillForm(){
 }
 $('#chips').addEventListener('click',e=>{const b=e.target.closest('.chip');if(!b)return;$('#cat').value=b.dataset.c;syncForm()});
 // The entry's currency follows the card or the account it is paid from; it can still be changed.
-function autoCur(){if(!S)return;const card=etype==='spend'&&$('#pm').value==='Credit card';const a=S.accts.find(x=>x.name===$('#acct').value);$('#ecur').value=card?S.card.cur:a?a.cur:MC}
+function autoCur(){if(!S)return;const card=etype==='spend'&&$('#pm').value==='Credit card';const k=card&&S.cardFor($('#acct').value);const a=S.accts.find(x=>x.name===$('#acct').value);$('#ecur').value=k?k.cur:a?a.cur:MC}
+// The account list follows the payment method: a card purchase picks one of your cards.
+function acctSel(want){
+ const card=etype==='spend'&&$('#pm').value==='Credit card',sel=$('#acct'),was=want!=null?want:sel.value;
+ const list=card?S.cards.map(c=>c.name):S.accts.map(a=>a.name);
+ sel.innerHTML=list.length?opts(list,list.includes(was)?was:list[0]):`<option value="">${card?'No cards yet':'No accounts yet'}</option>`;
+}
 function syncForm(){
  const sp=etype==='spend',inv=etype==='inv';
  $$('#form .seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===etype));
@@ -524,7 +568,7 @@ function syncForm(){
  $('#desc').placeholder=sp?'Swiggy dinner, petrol, movie tickets':inv?'Index fund SIP, fixed deposit':'December salary, freelance invoice';
  $('label[for=desc]').textContent=sp?'What was it for':inv?'Investment':'Details (optional)';
  const card=sp&&$('#pm').value==='Credit card';
- $('#acct').disabled=card;$('#acct-l').textContent=card?'Bank account (not needed for card)':(sp||inv?'Paid from':'Paid into');
+ acctSel();$('#acct').disabled=false;$('#acct-l').textContent=card?'Card':(sp||inv?'Paid from':'Paid into');
  $('#savehint').textContent=sp?'Saved as spending':inv?'Saved as an investment, so it counts as savings':'Saved as income';
  $$('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.c===$('#cat').value));
  if(S)renderAddSide(stats(month));
@@ -544,7 +588,7 @@ $('#form').addEventListener('submit',async e=>{
  const d=pdate($('#date').value)||today(),sp=etype==='spend',inv=etype==='inv';
  if((sp||inv)&&!$('#desc').value.trim()){$('#desc').focus();toast('Add a short description so you can find it later.');return}
  if(!S){toast('Your tracker is not open, so nothing was saved.');return}
- const amount=Math.round(amt*100)/100,acct=$('#acct').disabled?'':$('#acct').value,ecur=curOf($('#ecur').value);
+ const amount=Math.round(amt*100)/100,acct=$('#acct').value,ecur=curOf($('#ecur').value);
  const row=sp?[serial(d),cell($('#desc').value.trim())||'Expense',cell($('#cat').value),amount,cell($('#pm').value),cell($('#notes').value.trim()),cell(acct),ecur]
           :inv?[serial(d),cell($('#desc').value.trim())||'Investment',cell($('#itype').value),amount,cell($('#notes').value.trim()),cell(acct),ecur]
             :[serial(d),cell($('#src').value),amount,cell([$('#desc').value.trim(),$('#notes').value.trim()].filter(Boolean).join('. ')),cell(acct),ecur];
@@ -622,33 +666,63 @@ $('#a-add').onclick=()=>{
  },'Or add a statement on the Statements page, and its account is set up for you.');
  setTimeout(()=>{const i=$('#qn');if(i)i.focus()},60);
 };
-function cardDlg(){
- if(!S)return;const c=S.card;
- const body=`<div class="f"><label for="cn">Card name</label><input id="cn" class="inp" maxlength="40" autocomplete="off" value="${esc(c.nameRaw)}" placeholder="My credit card"></div>
- <div class="f"><label for="ccur">Card currency</label><select id="ccur" class="inp">${curOpts(c.cur)}</select></div>
- <div class="f"><label for="cl">Credit limit</label>${amtIn('cl',c.limit||'')}</div>
- <div class="f"><label for="cs">Statement day (1 to 31)</label><input id="cs" class="inp" inputmode="numeric" value="${esc(c.stmt)}"></div>
- <div class="f"><label for="cd">Payment due day (1 to 31)</label><input id="cd" class="inp" inputmode="numeric" value="${esc(c.dueDay)}"></div>
- <div class="f"><label for="cb">Owed before you started logging</label>${amtIn('cb',num(c.before)||'')}</div>`;
- formDlg('Credit card details',body,'Save card',async()=>{
-  const day=v=>{v=String(v).trim();if(!v)return '';const n=+v;if(!Number.isInteger(n)||n<1||n>31)bad('Days are numbers from 1 to 31.');return n};
+const cardTaken=(n,except)=>S.cards.some(c=>c.name!==except&&c.name.toLowerCase()===n.toLowerCase());
+const dayOk=v=>{v=String(v).trim();if(!v)return '';const n=+v;if(!Number.isInteger(n)||n<1||n>31)bad('Days are numbers from 1 to 31.');return n};
+// Add a card, or change one. The balance date says from when purchases and bill payments count:
+// what you owed on that date, plus purchases after it, minus payments after it.
+function cardDlg(name){
+ if(!S)return;const c=name?S.cards.find(x=>x.name===name):null;
+ if(name&&!c)return;
+ if(!c&&S.cards.length>=8){toast('You have 8 cards, the most the tracker holds. Remove one first.');return}
+ const body=`<div class="f"><label for="cn">Card name</label><input id="cn" class="inp" maxlength="40" autocomplete="off" value="${esc(c?c.name:'')}" placeholder="For example, HDFC Millennia"></div>
+ <div class="f"><label for="ccur">Card currency</label><select id="ccur" class="inp">${curOpts(c?c.cur:MC)}</select></div>
+ <div class="f"><label for="cl">Credit limit</label>${amtIn('cl',c&&c.limit||'')}</div>
+ <div class="f"><label for="c4">Last 4 digits (optional)</label><input id="c4" class="inp" inputmode="numeric" maxlength="4" autocomplete="off" value="${esc(c?c.last4:'')}"></div>
+ <div class="f"><label for="cs">Statement day (1 to 31)</label><input id="cs" class="inp" inputmode="numeric" value="${esc(c?c.stmt:'')}"></div>
+ <div class="f"><label for="cd">Payment due day (1 to 31)</label><input id="cd" class="inp" inputmode="numeric" value="${esc(c?c.dueDay:'')}"></div>
+ <div class="f"><label for="cbd">Balance date (optional)</label><input id="cbd" type="date" class="inp" value="${c&&c.start?iso(c.start):''}"></div>
+ <div class="f"><label for="cb">Owed on that date</label>${amtIn('cb',c&&c.before!==''?c.before:'')}</div>`;
+ formDlg(c?'Change '+c.name:'Add a credit card',body,c?'Save card':'Add card',async()=>{
+  const nm=cell($('#cn').value.trim()).slice(0,40);
+  if(!nm)bad('Give the card a name.');
+  if(cardTaken(nm,c&&c.name))bad('You already have a card called '+nm+'.');
+  if(S.accts.some(a=>a.name.toLowerCase()===nm.toLowerCase()))bad(nm+' is the name of one of your bank accounts. Pick another name.');
   const l=parseAmt($('#cl').value),b=parseAmt($('#cb').value);if(Number.isNaN(l)||Number.isNaN(b))bad('Check the amounts.');
-  await call(SRV,'update_values',{range:"'Credit card'!B4:B9",values:[[cell($('#cn').value.trim())],[l],[day($('#cs').value)],[day($('#cd').value)],[b],[curOf($('#ccur').value)]]});
-  return 'Card details saved.';
- });
+  if(l!==''&&l<0)bad('The credit limit can\'t be below zero.');
+  const l4=$('#c4').value.trim();if(l4&&!/^\d{4}$/.test(l4))bad('The last 4 digits are 4 numbers, or leave them empty.');
+  const sd=dayOk($('#cs').value),dd=dayOk($('#cd').value),bd=$('#cbd').value;
+  if(bd&&b==='')bad('Type what you owed on the balance date, or clear the date.');
+  if(c&&nm!==c.name)await call(SRV,'rename_card',{from:c.name,to:nm});
+  const row=c?c.row:5+S.cards.length;
+  await call(SRV,'update_values',{range:`'Credit card'!A${row}:H${row}`,values:[[nm,l,sd,dd,b,bd||'',curOf($('#ccur').value),l4]]});
+  return c?'Card saved.':nm+' added.';
+ },'Set a balance date if you paid a bill for spending from before you started logging. Only purchases and payments after that date then count.');
+ if(!c)setTimeout(()=>{const i=$('#cn');if(i)i.focus()},60);
+}
+async function removeCard(name){
+ const c=S.cards.find(x=>x.name===name);if(!c)return;
+ const n=S.spend.filter(x=>x.pm==='Credit card'&&cardOfX(x)===name).length,nb=c.bills.length;
+ const other=S.cards.find(x=>x!==c);
+ const what=[n?n+' purchase'+(n===1?'':'s'):'',nb?nb+' bill payment'+(nb===1?'':'s'):''].filter(Boolean).join(' and ');
+ const ok=await ask({title:'Remove '+name+'?',body:what?`Its ${what} stay in your tracker${other?` and count toward ${other.name} until you change them`:', and still count as spending'}.`:'It has no purchases or bill payments logged.',ok:'Remove card',danger:true});
+ if(!ok)return;
+ try{await call(SRV,'remove_card',{name});toast(name+' removed.');await load()}catch(e){toast(connMsg(e))}
 }
 function billDlg(){
- if(!S)return;const accs=S.accts.map(a=>a.name);
- const body=`<div class="f"><label for="bd">Date paid</label><input id="bd" type="date" class="inp" value="${iso(today())}"></div>
- <div class="f"><label for="ba">Amount paid, in ${esc(CUR[S.card.cur].name)}s</label>${amtIn('ba','')}</div>
+ if(!S)return;if(!S.cards.length){toast('Add a card first.');return}
+ const accs=S.accts.map(a=>a.name),k0=S.cards[0];
+ const body=`${S.cards.length>1?`<div class="f"><label for="bc">Card</label><select id="bc" class="inp">${opts(S.cards.map(c=>c.name),k0.name)}</select></div>`:''}
+ <div class="f"><label for="bd">Date paid</label><input id="bd" type="date" class="inp" value="${iso(today())}"></div>
+ <div class="f"><label for="ba" id="ba-l">Amount paid, in ${esc(CUR[k0.cur].name)}s</label>${amtIn('ba','')}</div>
  <div class="f"><label for="bf">Paid from</label><select id="bf" class="inp">${accs.length?opts(accs,accs[0]):'<option value="">No accounts yet</option>'}</select></div>
  <div class="f"><label for="bn">Notes (optional)</label><input id="bn" class="inp" maxlength="120" autocomplete="off"></div>`;
  formDlg('Log a card bill payment',body,'Save payment',async()=>{
   const a=parseAmt($('#ba').value),d=pdate($('#bd').value);if(!(a>0))bad('Type an amount above zero.');if(!d)bad('Pick the date.');
-  const f=cell($('#bf').value);
-  await call(SRV,'append_values',{range:"'Credit card'!E3:I3",values:[[serial(d),a,f,cell($('#bn').value.trim()),f]]});
+  const f=cell($('#bf').value),k=$('#bc')?$('#bc').value:k0.name;
+  await call(SRV,'append_values',{range:"'Credit card'!A16:F16",values:[[serial(d),a,f,cell($('#bn').value.trim()),f,cell(k)]]});
   return 'Bill payment saved.';
  },'Card purchases go in as spending with Credit card as the payment method, so a bill payment isn\'t counted twice.');
+ const bc=$('#bc');if(bc)bc.onchange=()=>{const k=S.cards.find(c=>c.name===bc.value);if(k)$('#ba-l').textContent=`Amount paid, in ${CUR[k.cur].name}s`};
 }
 $('#e-move').onclick=()=>{
  if(!S)return;const accs=S.accts.map(a=>a.name);
@@ -665,14 +739,19 @@ $('#e-move').onclick=()=>{
   return 'Transfer saved.';
  });
 };
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-act]');if(!b)return;if(b.dataset.act==='card')cardDlg();if(b.dataset.act==='bill')billDlg()});
+document.addEventListener('click',e=>{
+ const t=e.target.closest&&e.target.closest('[data-act],[data-card-edit],[data-card-del]');if(!t||!S)return;
+ if(t.dataset.cardEdit!=null)return cardDlg(t.dataset.cardEdit);
+ if(t.dataset.cardDel!=null)return removeCard(t.dataset.cardDel);
+ if(t.dataset.act==='card-add')cardDlg();if(t.dataset.act==='bill')billDlg()});
 // Change an entry in place: the same row is rewritten, so its place in the log stays.
 document.addEventListener('click',e=>{
  const b=e.target.closest&&e.target.closest('[data-edit]');if(!b||!S)return;
  const [kind,row]=b.dataset.edit.split(':');const n=+row;
  const pick={spend:['Spending',S.spend],income:['Income',S.income],inv:['Investments',S.invest]}[kind];
  if(!pick)return;const x=pick[1].find(y=>y.row===n);if(!x)return;
- const accs=S.accts.map(a=>a.name),acctSel=`<select id="xa" class="inp"><option value="">No account</option>${accs.map(a=>`<option${a===x.acct?' selected':''}>${esc(a)}</option>`).join('')}</select>`;
+ const accs=S.accts.map(a=>a.name),cn=kind==='spend'?S.cards.map(c=>c.name):[],sel0=kind==='spend'&&x.pm==='Credit card'?cardOfX(x):x.acct;
+ const acctSel=`<select id="xa" class="inp"><option value="">No account</option>${accs.length?`<optgroup label="Bank accounts">${accs.map(a=>`<option${a===sel0?' selected':''}>${esc(a)}</option>`).join('')}</optgroup>`:''}${cn.length?`<optgroup label="Credit cards">${cn.map(a=>`<option${a===sel0?' selected':''}>${esc(a)}</option>`).join('')}</optgroup>`:''}</select>`;
  const list=kind==='spend'?S.cats.map(c=>c.name):kind==='income'?(S.srcs.length?S.srcs:['Salary','Other']):(S.itypes.length?S.itypes:['SIP','Mutual fund','Other']);
  const lab=kind==='spend'?'Category':kind==='income'?'Source':'Type';
  const curv=kind==='income'?x.cat:x.cat;
@@ -681,14 +760,14 @@ document.addEventListener('click',e=>{
  <div class="f"><label for="xc">${lab}</label><select id="xc" class="inp">${opts(list.includes(curv)?list:[curv,...list].filter(Boolean),curv)}</select></div>
  <div class="f"><label for="xm">Amount</label><div class="amount"><select id="xu" aria-label="Currency">${CODES.map(c=>`<option value="${c}"${c===x.cur?' selected':''}>${c}</option>`).join('')}</select>${amtIn('xm',x.amt0)}</div></div>
  ${kind==='spend'?`<div class="f"><label for="xp">Paid by</label><select id="xp" class="inp">${opts(S.pms.length?S.pms:['UPI'],x.pm)}</select></div>`:''}
- <div class="f"><label for="xa">Account</label>${acctSel}</div>
+ <div class="f"><label for="xa">${kind==='spend'?'Account or card':'Account'}</label>${acctSel}</div>
  ${kind!=='income'?`<div class="f"><label for="xn">Notes</label><input id="xn" class="inp" maxlength="120" autocomplete="off" value="${esc(x.notes)}"></div>`:''}`;
  formDlg('Change this entry',body,'Save changes',async()=>{
   const d=pdate($('#xd').value),amt=parseAmt($('#xm').value),t=cell($('#xs').value.trim()),c=cell($('#xc').value),a=cell($('#xa').value),u=curOf($('#xu').value);
   if(!d)bad('Pick the date.');if(!(amt>0))bad('Type an amount above zero.');
   if(kind!=='income'&&!t)bad('Say what it was for.');
   const r=n;let range,vals;
-  if(kind==='spend'){range=`Spending!A${r}:H${r}`;vals=[serial(d),t,c,amt,cell($('#xp').value),cell($('#xn').value.trim()),a,u]}
+  if(kind==='spend'){const pm=cell($('#xp').value);if(S.cards.some(k=>k.name===a)&&pm!=='Credit card')bad(a+' is a credit card, so pick Credit card under Paid by.');if(pm==='Credit card'&&S.accts.some(k=>k.name===a))bad('Pick the card this was paid with, not a bank account.');range=`Spending!A${r}:H${r}`;vals=[serial(d),t,c,amt,pm,cell($('#xn').value.trim()),a,u]}
   else if(kind==='income'){range=`Income!A${r}:F${r}`;vals=[serial(d),c,amt,t,a,u]}
   else {range=`Investments!A${r}:G${r}`;vals=[serial(d),t,c,amt,cell($('#xn').value.trim()),a,u]}
   await call(SRV,'update_values',{range,values:[vals]});
@@ -699,10 +778,10 @@ document.addEventListener('click',e=>{
 document.addEventListener('click',async e=>{
  const b=e.target.closest&&e.target.closest('[data-del]');if(!b||!S)return;
  const [kind,row]=b.dataset.del.split(':');const n=+row;
- const pick={spend:['Spending',S.spend],income:['Income',S.income],inv:['Investments',S.invest],bill:['Credit card',S.card.bills],move:['Accounts',S.moves]}[kind];
+ const pick={spend:['Spending',S.spend],income:['Income',S.income],inv:['Investments',S.invest],bill:['Credit card',S.bills],move:['Accounts',S.moves]}[kind];
  if(!pick)return;const x=pick[1].find(y=>y.row===n);if(!x)return;
  const what=kind==='bill'?'this bill payment':kind==='move'?'this transfer':'this entry';
- const ok=await ask({title:'Delete '+what+'?',body:`${fdatey(x.date)}, ${money2(x.amt0!=null?x.amt0:x.amt,x.cur||(kind==='bill'?S.card.cur:MC))}${x.desc&&kind!=='income'?', '+x.desc:''}. This can't be undone.`,ok:'Delete',danger:true});
+ const ok=await ask({title:'Delete '+what+'?',body:`${fdatey(x.date)}, ${money2(x.amt0!=null?x.amt0:x.amt,x.cur||MC)}${x.desc&&kind!=='income'?', '+x.desc:''}. This can't be undone.`,ok:'Delete',danger:true});
  if(!ok)return;
  try{await call(SRV,'delete_row',{tab:pick[0],row:n,values:x.raw});toast('Deleted.');await load()}catch(err){toast(connMsg(err))}
 });
@@ -711,8 +790,26 @@ let imp=null,stmt=null;
 function fillStatementAcct(){renderHist()}
 function renderHist(){
  const h=(sess&&sess.vault.imports)||[];
- $('#shist').innerHTML=h.length?h.slice().reverse().slice(0,8).map(x=>`<div class="kv"><span>${esc(x.acct)} · ${esc(x.from?fdate(new Date(x.from))+' to '+fdate(new Date(x.to)):'')}<small style="display:block;color:var(--ink3)">Added ${esc(fdatey(new Date(x.at)))}</small></span><b>${x.spend} out, ${x.income} in</b></div>`).join(''):'<p class="small">No statements added yet.</p>';
+ $('#shist').innerHTML=h.length?h.map((x,i)=>({x,i})).reverse().slice(0,8).map(({x,i})=>`<div class="kv"><span>${esc(x.acct)} · ${esc(x.from?fdate(new Date(x.from))+' to '+fdate(new Date(x.to)):'')}<small style="display:block;color:var(--ink3)">Added ${esc(fdatey(new Date(x.at)))} · ${x.spend} out, ${x.income} in</small></span><button type="button" class="btn" style="min-height:34px;padding:0 12px" data-undo="${i}">Undo</button></div>`).join(''):'<p class="small">No statements added yet.</p>';
 }
+// Takes a statement's entries back out. Statements added from 1.5.1 on are found by their id;
+// older ones by the note they left and their dates.
+const impSpec=x=>x.id?{id:x.id}:{acct:x.acct,from:x.from,to:x.to,card:!!x.card||x.acct==='Credit card'};
+$('#shist').addEventListener('click',async e=>{
+ const b=e.target.closest('[data-undo]');if(!b||!sess)return;
+ const list=sess.vault.imports,x=list[+b.dataset.undo];if(!x)return;
+ const spec=impSpec(x);let pv;
+ try{pv=await call(SRV,'preview_import',spec)}catch(err){toast(connMsg(err));return}
+ const drop=()=>{const i=list.indexOf(x);if(i>=0)list.splice(i,1);saveVault().catch(()=>{});renderHist()};
+ if(!pv.total){
+  if(await ask({title:'Nothing left to take out',body:`The entries from this ${x.acct} statement aren't in your tracker any more. Remove it from this list?`,ok:'Remove from list'}))drop();
+  return}
+ const c=pv.count||{},bits=[['Spending','spending'],['Income','income'],['Investments','investment'],['Credit card','card bill'],['Accounts','move']].filter(([t])=>c[t]).map(([t,w])=>`${c[t]} ${w}${c[t]===1||w==='spending'||w==='income'?'':'s'}`);
+ const legacy=!x.id&&!spec.card?` This statement was added before Finance Tracker marked each entry, so any income on ${x.acct} between ${fdate(new Date(x.from))} and ${fdate(new Date(x.to))} goes too, including income you typed in yourself. You can add that back after.`:'';
+ const ok=await ask({title:`Take out ${pv.total} ${pv.total===1?'entry':'entries'} from this statement?`,body:`${bits.join(', ')}.${legacy} You can add the statement again afterwards.`,ok:'Take them out',danger:true});
+ if(!ok)return;
+ try{const r=await call(SRV,'undo_import',spec);drop();toast(`Took out ${r.removed} ${r.removed===1?'entry':'entries'}.`);await load()}catch(err){toast(connMsg(err))}
+});
 const drop=$('#drop');
 ['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('on')}));
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('on')}));
@@ -794,31 +891,65 @@ function tableTx(rows,isCard){
 }
 const DATE_RE=/^(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{1,2}[ \-](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[ \-,']*\d{2,4})(?!\d)/i;
 const DATE_ANY=/\b(\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}|\d{1,2}[ \-](?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[ \-,']*\d{2,4})(?!\d)/gi;
-const AMT_RE=/(?<![\d.,])(\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2}(?![\d])(\s*(?:cr|dr)\b)?/gi;
+const AMT_RE=/(?<![\d.,])((?:\d{1,3}(?:,\d{2,3})+|\d+)\.\d{2})(?![\d])(\s*(?:cr|dr)\b)?/gi;
+// A short line that some banks print before each entry, such as "WDL TFR" (money out) or "DEP TFR" (money in).
+const PREFIX_RE=/^(?:[A-Z]{2,6}\s+)?(WDL|DEP)((?:\s+[A-Z][A-Za-z0-9:.\/-]{0,14}){0,4})$/;
+const PAGE_RE=/\bpage\s*(?:no\.?\s*)?(?:\d|of\b)|^page no/i;
+// The summary some banks print: a line of headings (opening balance, number of debits and credits,
+// total debits and credits, closing balance) with the figures on the next line.
+const SUM_KEYS=[['open',/brought forward|opening bal/i],['drCount',/dr\.? count|debit count|no\.? of debits/i],['crCount',/cr\.? count|credit count|no\.? of credits/i],['debits',/(?:total )?debits(?! count)|withdrawals/i],['credits',/(?:total )?credits(?! count)|deposits/i],['close',/closing bal/i]];
+function sumHead(line){
+ if(!/(dr\.?|debit) count|debits.*credits/i.test(line)||DATE_RE.test(line))return null;
+ const found=SUM_KEYS.map(([k,re])=>{const m=line.match(re);return m?{k,i:m.index}:null}).filter(Boolean);
+ return found.length>=4?found.sort((a,b)=>a.i-b.i).map(x=>x.k):null;
+}
+function sumVals(keys,line){
+ const t=line.trim().split(/\s+/).filter(x=>/^[\d,]+(?:\.\d+)?(?:cr|dr)?$/i.test(x));
+ if(t.length!==keys.length)return null;
+ const out={};keys.forEach((k,i)=>{out[k]=num(t[i].replace(/(cr|dr)$/i,''))});return out;
+}
 function linesTx(lines){
- const out=[];let prevBal=null,last=null;
+ const out=[];let prevBal=null,last=null,pre=null,sumKeys=null;
  for(const raw of lines){
   const line=raw.replace(/\s+/g,' ').trim();if(!line)continue;
+  if(sumKeys){const v=sumVals(sumKeys,line);sumKeys=null;if(v){out.summary=v;if(prevBal==null&&v.open!=null&&!out.length)prevBal=v.open;last=null;continue}}
+  const sk=sumHead(line);if(sk){sumKeys=sk;last=null;continue}
   if(/opening balance|balance b\/?f|brought forward/i.test(line)){const a=[...line.matchAll(AMT_RE)];if(a.length)prevBal=num(a[a.length-1][1]);last=null;continue}
   const m=line.match(DATE_RE);
-  if(!m){if(last&&!AMT_RE.test(line)&&line.length<90&&!/page \d|statement|balance|total/i.test(line)&&last.desc.length<140)last.desc+=' '+line;AMT_RE.lastIndex=0;continue}
-  const d=pAny(m[1]);if(!d){last=null;continue}
+  if(!m){
+   const pm=line.match(PREFIX_RE);if(pm){pre={dir:pm[1]==='WDL'?'out':'in',text:pm[2].replace(/^\s*(TFR|CLG)\b/,'').trim()};continue}
+   if(last&&!AMT_RE.test(line)&&line.length<90&&!PAGE_RE.test(line)&&!/statement|balance|total/i.test(line)&&last.desc.length<140)last.desc+=' '+line;AMT_RE.lastIndex=0;continue}
+  const d=pAny(m[1]);if(!d){last=null;pre=null;continue}
   let rest=line.slice(m[0].length).replace(DATE_ANY,' ');
   const am=[...rest.matchAll(AMT_RE)];
-  if(!am.length){last=null;continue}
-  const desc=rest.slice(0,am[0].index).trim();
-  let amt,bal=null,mark;
-  if(am.length>=2){const t=am[am.length-2];amt=num(t[1]);mark=(t[2]||'').trim().toLowerCase();bal=num(am[am.length-1][1])}
+  if(!am.length){last=null;pre=null;continue}
+  const head=rest.slice(0,am[0].index),desc=head.replace(/(\s*-)+\s*$/,'').trim();
+  let amt,bal=null,mark,gap='';
+  if(am.length>=2){const t=am[am.length-2],b=am[am.length-1];amt=num(t[1]);mark=(t[2]||'').trim().toLowerCase();bal=num(b[1]);gap=rest.slice(t.index+t[0].length,b.index)}
   else{amt=num(am[0][1]);mark=(am[0][2]||'').trim().toLowerCase()}
   let dir=null;
   if(bal!=null&&prevBal!=null){if(Math.abs(prevBal-amt-bal)<0.02)dir='out';else if(Math.abs(prevBal+amt-bal)<0.02)dir='in'}
   if(!dir&&mark)dir=mark==='cr'?'in':'out';
+  if(!dir&&pre)dir=pre.dir;
+  // Columns left empty are printed as "-": "details - amount - balance" is money out,
+  // "details - - amount balance" is money in.
+  if(!dir&&bal!=null&&am.length===2){if(/-/.test(gap))dir='out';else if(/-\s*-\s*$/.test(head))dir='in'}
+  if(!dir&&/^upi\/(dr|cr)\//i.test(desc))dir=/^upi\/cr/i.test(desc)?'in':'out';
   if(!dir)dir=/\b(cr|credit|deposit|salary|refund|interest|reversal|received)\b/i.test(desc)?'in':'out';
   if(bal!=null)prevBal=bal;
+  const pre0=pre;pre=null;
   if(!(amt>0)||/opening|closing|total/i.test(desc)){last=null;continue}
-  last={date:d,desc,amt,dir,bal};out.push(last);
+  last={date:d,desc:desc+(pre0&&pre0.text?' '+pre0.text:''),amt,dir,bal};out.push(last);
  }
  return out;
+}
+// Checks what was read against the statement's own summary, where it prints one.
+function recon(tx){
+ const s=tx&&tx.summary;if(!s)return null;
+ const o=tx.filter(t=>t.dir==='out'),i=tx.filter(t=>t.dir==='in');
+ const so=o.reduce((a,t)=>a+t.amt,0),si=i.reduce((a,t)=>a+t.amt,0);
+ const ok=(s.drCount==null||s.drCount===o.length)&&(s.crCount==null||s.crCount===i.length)&&(s.debits==null||Math.abs(s.debits-so)<1)&&(s.credits==null||Math.abs(s.credits-si)<1);
+ return {ok,n:tx.length,want:(s.drCount||0)+(s.crCount||0),so,si,debits:s.debits,credits:s.credits};
 }
 // Third-party file parsers (pdf.js, SheetJS) run in a throwaway Web Worker: no page, no vault,
 // no access to your tracker, a time limit, and the worker is ended after each file.
@@ -863,7 +994,7 @@ async function readFile(file){
   s.kind=s.det.kind;
   s.to=s.kind==='card'?'':(matchAcct(s.det)||(S.accts.length>=5?S.accts[0].name:'__new'));
   s.newName=suggestName(s.det,'bank');s.newCur=s.det.curFound?s.det.cur:MC;
-  s.cardName=suggestName(s.det,'card');
+  s.cardName=suggestName(s.det,'card');s.cardCur=s.det.curFound?s.det.cur:MC;s.cardTo=null;
   stmt=s;applyStmt();
  }catch(e){
   if(e&&e.quiet){sstat('');return}
@@ -899,7 +1030,7 @@ function stmtHead(s){
   const L=s.lines.map(l=>l.replace(/\s+/g,' ').trim());
   const amt=new RegExp(AMT_RE.source,'i');
   let i=L.findIndex(l=>DATE_RE.test(l)&&amt.test(l));if(i<0)i=40;
-  lines=L.slice(0,Math.max(i,3)).concat(L.slice(0,300).filter(l=>/credit limit|minimum (amount )?due|total (amount )?due|payment due date|account type|currency/i.test(l)&&!DATE_RE.test(l)));
+  lines=L.slice(0,Math.max(i,3)).concat(L.slice(0,300).filter(l=>/credit limit|minimum (amount )?due|total (amount )?due|payment due date|statement date|account type|currency/i.test(l)));
  }else{
   lines=[];
   for(const t of s.tables||[]){const rows=(t||[]).map(r=>(r||[]).map(c=>c instanceof Date?'':String(c??'').trim()));let h=rows.findIndex(r=>mapCols(r));if(h<0)h=Math.min(rows.length,15);lines.push(...rows.slice(0,h+1).map(r=>r.filter(Boolean).join(' ')))}
@@ -922,11 +1053,25 @@ function detectStmt(s){
  else if(bank&&UAE_BANKS.test(bank))cur='AED';
  let limit=0;
  for(const l of head.split('\n')){const m=l.match(/(^|[^a-z])credit limit\s*[:\-]?\s*(?:rs\.?|inr|₹|aed|usd|\$|€)?\s*([\d,]+(?:\.\d+)?)/i);if(m&&!/available\s*$/i.test(l.slice(0,m.index+m[1].length))){limit=num(m[2]);break}}
- return {kind,bank,type,last4,cur:cur||MC,curFound:!!cur,limit};
+ // For a card: what it owed on the statement date ("Cr" means the card is in credit), and the dates.
+ let totalDue=null,stmtDate=null,dueDate=null;
+ if(kind==='card'){
+  const tm=head.match(/total (?:amount )?due\s*[:\-]?\s*(?:rs\.?|inr|₹|aed|usd|\$|€)?\s*([\d,]+\.\d{2})(\s*cr\b)?/i);
+  if(tm)totalDue=num(tm[1])*(tm[2]?-1:1);
+  const dAfter=re=>{const m=head.match(re);return m?pAny(m[1]):null};
+  stmtDate=dAfter(/statement date\s*[:\-]?\s*([0-9]{1,2}[\s\/\-.][A-Za-z0-9]{2,9}[\s\/\-.,']*[0-9]{2,4})/i);
+  dueDate=dAfter(/(?:payment )?due date\s*[:\-]?\s*([0-9]{1,2}[\s\/\-.][A-Za-z0-9]{2,9}[\s\/\-.,']*[0-9]{2,4})/i);
+ }
+ return {kind,bank,type,last4,cur:cur||MC,curFound:!!cur,limit,totalDue,stmtDate,dueDate,holder:holderOf(head)};
 }
-const acctTaken=n=>S.accts.some(a=>a.name.toLowerCase()===n.toLowerCase())||/^credit card$/i.test(n);
+const acctTaken=n=>{const l=n.toLowerCase();return S.accts.some(a=>a.name.toLowerCase()===l)||S.cards.some(c=>c.name.toLowerCase()===l)||l==='credit card'||l===NOT_IN.toLowerCase()};
 function suggestName(d,kind){
- if(kind==='card')return d.bank?d.bank.replace(/\s+bank$/i,'').slice(0,28).trim()+' credit card':'Credit card';
+ if(kind==='card'){
+  const base=d.bank?d.bank.replace(/\s+bank$/i,'').slice(0,26).trim()+' credit card':'Card';
+  if(!acctTaken(base))return base;
+  for(let i=2;i<10;i++)if(!acctTaken(base+' '+i))return base+' '+i;
+  return base;
+ }
  const ty=d.type&&d.type!=='credit card'?d.type:'';
  const bk=d.bank?d.bank.replace(/\s+bank$/i,'').slice(0,40-(ty||'account').length-8).trim():'';
  let base=bk?bk+' '+(ty||'account'):(ty?ty+' account':'Bank account');
@@ -948,6 +1093,19 @@ function matchAcct(d){
  }
  return bs>=2?best.name:null;
 }
+// The card a card statement belongs to: by the last 4 digits printed on it, then by the bank's name.
+function matchCard(d){
+ let best=null,bs=0;
+ for(const k of S.cards){
+  let sc=0;const n=k.name.toLowerCase();
+  if(d.last4&&k.last4)sc+=k.last4===d.last4?4:-6;
+  if(d.bank&&n.includes(d.bank.toLowerCase()))sc+=2;
+  if(sc>bs){bs=sc;best=k}
+ }
+ if(best)return best.name;
+ if(S.cards.length===1&&!S.cards[0].last4&&!d.bank&&!d.last4)return S.cards[0].name;
+ return S.cards.length>=8?S.cards[0].name:'__new';
+}
 function txFor(s,isCard){
  if(s.lines)return linesTx(s.lines);
  let best=[];for(const t of s.tables||[]){const x=tableTx(t,isCard);if(x.length>best.length)best=x}return best;
@@ -959,16 +1117,19 @@ function balOf(tx){
  if(!f)return null;
  return {open:Math.round((f.dir==='out'?f.bal+f.amt:f.bal-f.amt)*100)/100,openDate:f.date,close:l.bal,closeDate:l.date};
 }
-function stmtCardCur(){return S.card.nameRaw?S.card.cur:(stmt.det.curFound?stmt.det.cur:S.card.cur)}
 function applyStmt(){
  const s=stmt,isCard=s.kind==='card';
  const tx=txFor(s,isCard);
- s.bal=isCard?null:balOf(tx);
- let acct,newAcct=null;
- if(isCard)acct='Credit card';
+ s.bal=isCard?null:balOf(tx);s.recon=recon(tx);
+ let acct,newAcct=null,card=null;
+ if(isCard){
+  if(s.cardTo==null)s.cardTo=matchCard(s.det);
+  if(s.cardTo==='__new'){acct=s.cardName.trim()||'New card';card={name:acct,isNew:true,cur:s.cardCur}}
+  else{const k=S.cards.find(c=>c.name===s.cardTo);acct=k.name;card={name:k.name,isNew:false,cur:k.cur}}
+ }
  else if(s.to==='__new'){acct=s.newName.trim()||'New account';newAcct={name:acct,cur:s.newCur}}
  else acct=s.to;
- buildReview(s.name,acct,tx,s.lines,'file',newAcct,isCard?stmtCardCur():null);
+ buildReview(s.name,acct,tx,s.lines,'file',newAcct,card);
  if(!$('#review').hidden)renderAcctPanel();
 }
 function detLine(){
@@ -979,14 +1140,18 @@ function detLine(){
  let t=bits.length?'Found in the file: '+bits.join(', ')+'.':"The file doesn't say which bank it's from, so check the account above.";
  if(b&&stmt.kind!=='card')t+=` Balance ${money2(b.close,imp.cur)} on ${fdatey(b.closeDate)}.`;
  if(stmt.kind==='card'&&d.limit)t+=` Credit limit ${money(d.limit,imp.cur)}.`;
+ if(stmt.kind==='card'&&d.totalDue!=null&&d.stmtDate)t+=` ${d.totalDue<0?'In credit by '+money2(-d.totalDue,imp.cur):'Total due '+money2(d.totalDue,imp.cur)} on ${fdatey(d.stmtDate)}.`;
+ const r=stmt.recon;
+ if(r)t+=r.ok?` Checked against the statement's own totals: all ${r.n} entries were read.`:` The statement's own totals don't match what was read (${money(r.debits||0,imp.cur)} out and ${money(r.credits||0,imp.cur)} in, against ${money(r.so,imp.cur)} and ${money(r.si,imp.cur)}), so check the entries before you add them.`;
  return t;
 }
 function renderAcctPanel(){
  const s=stmt,isCard=s.kind==='card',names=S.accts.map(a=>a.name),full=names.length>=5;
  let h=`<div class="f"><label for="rv-kind">This statement is for</label><select id="rv-kind" class="inp"><option value="bank"${isCard?'':' selected'}>A bank account or its debit card</option><option value="card"${isCard?' selected':''}>A credit card</option></select></div>`;
  if(isCard){
-  h+=S.card.nameRaw?`<div class="f"><span class="flab">Goes to</span><p class="small">Your credit card, <b>${esc(S.card.name)}</b>. The tracker keeps one credit card, so entries from another card are added to it too.</p></div>`
-   :`<div class="f"><label for="rv-cname">Name your credit card</label><input id="rv-cname" class="inp" maxlength="40" autocomplete="off" value="${esc(s.cardName)}"></div>`;
+  const cn=S.cards.map(c=>c.name),cfull=cn.length>=8;
+  h+=`<div class="f"><label for="rv-card">Add to</label><select id="rv-card" class="inp">${cn.map(n=>`<option value="${esc(n)}"${n===s.cardTo?' selected':''}>${esc(n)}</option>`).join('')}<option value="__new"${s.cardTo==='__new'?' selected':''}${cfull?' disabled':''}>${cfull?'A new card (you have 8, the most allowed)':'A new card'}</option></select></div>`;
+  if(s.cardTo==='__new')h+=`<div class="f"><label for="rv-cname">Name of the new card</label><input id="rv-cname" class="inp" maxlength="40" autocomplete="off" value="${esc(s.cardName)}"></div><div class="f"><label for="rv-ccur">Its currency</label><select id="rv-ccur" class="inp">${curOpts(s.cardCur)}</select></div>`;
  }else{
   h+=`<div class="f"><label for="rv-to">Add to</label><select id="rv-to" class="inp">${names.map(n=>`<option value="${esc(n)}"${n===s.to?' selected':''}>${esc(n)}</option>`).join('')}<option value="__new"${s.to==='__new'?' selected':''}${full?' disabled':''}>${full?'A new account (you have 5, the most allowed)':'A new account'}</option></select></div>`;
   if(s.to==='__new')h+=`<div class="f"><label for="rv-name">Name of the new account</label><input id="rv-name" class="inp" maxlength="40" autocomplete="off" value="${esc(s.newName)}"></div><div class="f"><label for="rv-cur">Its currency</label><select id="rv-cur" class="inp">${curOpts(s.newCur)}</select></div>`;
@@ -998,6 +1163,8 @@ $('#rv-acct').addEventListener('change',e=>{
  if(!stmt)return;const id=e.target.id;
  if(id==='rv-kind'){stmt.kind=e.target.value;if(stmt.kind==='bank'&&!stmt.to)stmt.to=matchAcct(stmt.det)||(S.accts.length>=5?S.accts[0].name:'__new')}
  else if(id==='rv-to')stmt.to=e.target.value;
+ else if(id==='rv-card')stmt.cardTo=e.target.value;
+ else if(id==='rv-ccur')stmt.cardCur=curOf(e.target.value);
  else if(id==='rv-cur')stmt.newCur=curOf(e.target.value);
  else return;
  applyStmt();
@@ -1005,7 +1172,7 @@ $('#rv-acct').addEventListener('change',e=>{
 $('#rv-acct').addEventListener('input',e=>{
  if(!stmt||!imp)return;
  if(e.target.id==='rv-name'){stmt.newName=e.target.value;if(imp.newAcct){imp.newAcct.name=imp.acct=e.target.value.trim()||'New account';$('#rv-h').textContent=`${imp.rows.length} entries for ${imp.acct} (new account)`}}
- if(e.target.id==='rv-cname')stmt.cardName=e.target.value;
+ if(e.target.id==='rv-cname'){stmt.cardName=e.target.value;if(imp.card&&imp.card.isNew){imp.card.name=imp.acct=e.target.value.trim()||'New card';$('#rv-h').textContent=`${imp.rows.length} entries for ${imp.acct} (new card)`}}
 });
 const RULES=[[/swiggy|zomato|eatsure|domino|pizza|kfc|mcdonald|starbucks|cafe|restaurant|biryani|burger|chai|bakery|food|dine/i,'eating'],[/bigbasket|blinkit|zepto|instamart|dmart|grocer|supermarket|jiomart|fresh|milk|vegetable|kirana/i,'grocer'],[/uber|ola\b|olacabs|rapido|metro|irctc|redbus|petrol|fuel|hpcl|bpcl|iocl|indian oil|fastag|parking|namma yatri/i,'transport'],[/indigo|air india|vistara|akasa|makemytrip|goibibo|cleartrip|airbnb|oyo|yatra|ixigo/i,'travel'],[/amazon|flipkart|myntra|ajio|meesho|nykaa|decathlon|croma|reliance digital|ikea|tata cliq/i,'shopping'],[/netflix|spotify|youtube|prime video|hotstar|apple\.com|icloud|google ?one|google play|chatgpt|openai|subscription/i,'subscri'],[/airtel|jio|vodafone|\bvi\b|bsnl|recharge|postpaid|prepaid/i,'mobile'],[/electricity|bescom|kseb|tneb|msedcl|water|gas|broadband|fibernet|act fibre|utility|bill ?pay/i,'utilit'],[/\brent\b|landlord|nobroker|housing|maintenance/i,'rent'],[/apollo|pharm|medplus|1mg|hospital|clinic|doctor|diagnostic|lab\b|health|medical/i,'health'],[/movie|bookmyshow|pvr|inox|steam|playstation|netflix/i,'entertain'],[/gym|cult\.?fit|fitness|yoga/i,'fitness'],[/school|college|course|udemy|coursera|tuition|exam|education|book/i,'educat'],[/insurance|\blic\b|premium/i,'insur'],[/gift|donation|charity|temple/i,'gift']];
 const INV_RE=/\bsip\b|mutual fund|zerodha|groww|\bcoin\b|bse star|ppfas|parag parikh|liquid fund|icclearing|nse clearing|kuvera|indmoney/i;
@@ -1037,49 +1204,90 @@ function stmtSays(desc){return scrub(cleanDesc(desc))}
 // A move to or from one of the person's own accounts. A word of an account's name alone isn't
 // enough (a shop can share a word with a bank's name), so the line must also read as a transfer,
 // or carry the last 4 digits remembered for that account.
-const XFER_RE=/\b(neft|imps|rtgs|ift|trf|transfer|fund|by\s+clg|to\s+a\/?c|from\s+a\/?c)\b/i;
+const XFER_RE=/\b(neft|imps|rtgs|ift|trf|tfr|transfer|fund|by\s+clg|to\s+a\/?c|from\s+a\/?c)\b/i;
+// The account holder's name, from the statement's heading. It's used only while the statement is open,
+// to spot transfers to and from the holder's own accounts, and is never saved.
+function holderOf(head){
+ const m=String(head||'').match(/\b(?:M[Rr][Ss]?|M[Ss]|Miss|MISS|D[Rr]|Shri|SHRI|Smt|SMT)\.?[ \t]+([A-Z][A-Za-z]+(?:[ \t]+[A-Z][A-Za-z]*\.?){1,3})/);
+ if(!m)return null;
+ const t=m[1].split(/[ \t]+/).map(w=>w.replace(/[^A-Za-z]/g,'').toUpperCase()).filter(Boolean);
+ if(t.length<2||t[0].length<3)return null;
+ return {first:t[0],last:t[t.length-1].slice(0,3)};
+}
+// A transfer whose other side is the holder: the holder's name sits where the payee or payer is named.
+function selfXfer(desc,h){
+ if(/\b(to|from|by)[ \t]+self\b/i.test(desc))return true;
+ if(!h)return false;
+ const segs=[/\bUPI[-\/](?:(?:DR|CR)\/\d+\/)?([^\/\-@]{3,})/i,/\bIMPS[-\/](?:\d+[-\/])?([A-Za-z][^\/\-@]{2,})/i,/\bOF[ \t]+(?:MR|MRS|MS|MISS)\.?[ \t]+([A-Za-z][A-Za-z .]{2,})/i];
+ for(const re of segs){const m=desc.match(re);if(!m)continue;const l=m[1].replace(/[^A-Za-z]/g,'').toUpperCase().slice(0,40);
+  const r=l.slice(h.first.length);
+  // The full name, or the first name and the last name's initial, as UPI often shortens it.
+  if(l.startsWith(h.first)&&(r.includes(h.last)||(r.length>=1&&r.length<=2&&r[0]===h.last[0])))return true}
+ return false;
+}
+// Which of the person's accounts a transfer went to, from the bank code in the line.
+const IFSC_BANK={HDFC:'HDFC',SBIN:'SBI',UTIB:'Axis',ICIC:'ICICI',KKBK:'Kotak',YESB:'Yes Bank',IDFB:'IDFC First',PUNB:'PNB',BARB:'Bank of Baroda',CNRB:'Canara',UBIN:'Union Bank',FDRL:'Federal Bank',INDB:'IndusInd'};
+const NOT_IN='Not in tracker';
+function otherByBank(desc,acct){
+ const hints=(sess&&sess.vault.settings.acctHints)||{},others=S.accts.filter(a=>a.name!==acct);
+ const codes=[...desc.toUpperCase().matchAll(/\b([A-Z]{4})0[A-Z0-9]{6}\b|@OK([A-Z]{3,5})\b|-([A-Z]{4})\d/g)].map(m=>m[1]||m[3]||(m[2]==='SBI'?'SBIN':m[2]==='HDFCBANK'?'HDFC':m[2]==='AXIS'?'UTIB':m[2]==='ICICI'?'ICIC':''));
+ for(const c of codes){const bank=IFSC_BANK[c];if(!bank)continue;const a=others.find(a=>(hints[a.name]||{}).bank===bank||a.name.toLowerCase().includes(bank.toLowerCase()));if(a)return a.name}
+ return others.length===1?others[0].name:NOT_IN;
+}
 function ownMatch(desc,acct){
  const others=S.accts.filter(a=>a.name!==acct),hints=(sess&&sess.vault.settings.acctHints)||{};
  for(const a of others){const h=hints[a.name];if(h&&h.last4&&new RegExp('(?:[x*X•]|\\b)'+h.last4+'\\b').test(desc))return a.name}
  if(XFER_RE.test(desc))for(const a of others){const words=a.name.split(/\s+/).filter(w=>w.length>=3&&!GENERIC_WORD.test(w));if(words.some(w=>new RegExp('\\b'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i').test(desc)))return a.name}
- if(SELF_RE.test(desc))return others.length===1?others[0].name:(others[0]?others[0].name:'');
+ if(SELF_RE.test(desc))return otherByBank(desc,acct);
  return null;
+}
+// The card a bank statement's card payment went to: the card named in the line, else the only card.
+function cardForBill(desc){
+ const d=desc.toLowerCase();
+ for(const k of S.cards){if(k.last4&&new RegExp('(?:[x*X•]|\\b)'+k.last4+'\\b').test(desc))return k.name}
+ for(const k of S.cards){const w=k.name.toLowerCase().split(/\s+/).filter(x=>x.length>=3&&!GENERIC_WORD.test(x));if(w.some(x=>d.includes(x)))return k.name}
+ return S.cards[0]?S.cards[0].name:'';
 }
 function itypeFor(desc){const t=S.itypes.length?S.itypes:['SIP','Mutual fund','Other'];const f=k=>t.find(n=>n.toLowerCase().includes(k));return (/\bsip\b|systematic/i.test(desc)&&f('sip'))||(/\bfd\b|fixed deposit/i.test(desc)&&f('fixed'))||(/\brd\b|recurring/i.test(desc)&&f('recurring'))||(/\bppf\b|\bepf\b/i.test(desc)&&f('ppf'))||(/\bnps\b/i.test(desc)&&f('nps'))||(/gold/i.test(desc)&&f('gold'))||(/zerodha|groww|stock|equity|share/i.test(desc)&&f('stock'))||f('mutual')||t[0]}
 const nearBy=(t,x)=>Math.abs(x.date-t.date)<=864e5*1.5&&Math.abs((x.amt0!=null?x.amt0:x.amt)-t.amt)<0.5;
+// Whether a statement line is already in the tracker. A match that was typed in with no account
+// is remembered in t.fix, so adding the statement can fill in the account it came from.
 function isDup(t,acct,isCard){
- const near=x=>nearBy(t,x);
+ const near=x=>nearBy(t,x);t.fix=null;
+ const hit=(list,ok,col)=>{const m=list.find(x=>near(x)&&ok(x));if(m&&!isCard&&!m.acct&&col)t.fix={tab:col[0],row:m.row,col:col[1]};return !!m};
  switch(t.as){
-  case 'spend':return S.spend.some(x=>near(x)&&(isCard?x.pm==='Credit card':(x.acct===acct||!x.acct)));
-  case 'income':return S.income.some(x=>near(x)&&(isCard||x.acct===acct||!x.acct));
-  case 'inv':return S.invest.some(x=>near(x)&&(x.acct===acct||!x.acct));
-  case 'bill':{const a=isCard?t.amt:Math.round(conv(t.amt,imp?imp.cur:MC,S.card.cur)*100)/100;return S.card.bills.some(x=>Math.abs(x.date-t.date)<=864e5*1.5&&Math.abs(x.amt-a)<0.5)}
+  case 'spend':return hit(S.spend,x=>isCard?x.pm==='Credit card'&&cardOfX(x)===acct:(x.acct===acct||(!x.acct&&x.pm!=='Credit card')),['Spending','G']);
+  case 'income':return hit(S.income,x=>isCard||x.acct===acct||!x.acct,['Income','E']);
+  case 'inv':return hit(S.invest,x=>x.acct===acct||!x.acct,['Investments','F']);
+  case 'bill':{const card=isCard?acct:t.card,k=S.cards.find(c=>c.name===card),a=isCard||!k?t.amt:r2(conv(t.amt,imp?imp.cur:MC,k.cur));return S.bills.some(x=>Math.abs(x.date-t.date)<=864e5*1.5&&Math.abs(x.amt-a)<0.5&&(!card||x.card===card))}
   case 'move':return S.moves.some(x=>Math.abs(x.date-t.date)<=864e5*1.5&&(x.from===acct||x.to===acct)&&(Math.abs(x.amt-t.amt)<0.5||Math.abs(conv(x.amt,x.cur,t.cur||MC)-t.amt)<1));
  }
  return false;
 }
-function guessAs(t,isCard,acct){
+function guessAs(t,isCard,acct,holder){
  if(isCard){
   if(t.dir==='out')return {as:'spend'};
   if(/refund|reversal|\brev\b|cashback|cash back/i.test(t.desc))return {as:'income'};
   return {as:'bill',other:S.accts[0]?S.accts[0].name:'',why:'Payment to your card'};
  }
- if(t.dir==='out'&&CARD_RE.test(t.desc))return {as:'bill',why:'Card bill payment'};
+ if(t.dir==='out'&&CARD_RE.test(t.desc))return {as:'bill',card:cardForBill(t.desc),why:'Card bill payment'};
  if(t.dir==='out'&&INV_RE.test(t.desc))return {as:'inv',why:'Looks like an investment'};
- if(t.dir==='out'&&ATM_RE.test(t.desc)){const cash=S.accts.find(a=>a.name!==acct&&/cash/i.test(a.name));return cash?{as:'move',other:cash.name,why:'Cash withdrawal'}:{as:'skip',why:'Cash withdrawal'}}
+ if(t.dir==='out'&&ATM_RE.test(t.desc)){const cash=S.accts.find(a=>a.name!==acct&&/cash/i.test(a.name));return cash?{as:'move',other:cash.name,why:'Cash withdrawal'}:{as:'spend',why:'Cash withdrawal'}}
  const own=ownMatch(t.desc,acct);
- if(own!==null)return {as:'move',other:own,why:t.dir==='out'?'To your own account':'From your own account'};
+ // A transfer between the holder's own accounts isn't income or spending. One to an account
+ // that isn't in the tracker goes to "Not in tracker", so it still leaves this account's balance.
+ if(own!==null||selfXfer(t.desc,holder))return {as:'move',other:own||otherByBank(t.desc,acct),why:t.dir==='out'?'To your own account':'From your own account'};
  return {as:t.dir==='out'?'spend':'income'};
 }
-function buildReview(name,acct,tx,lines,how,newAcct,cardCur){
- const isCard=acct==='Credit card';
- const cur=isCard?(cardCur||S.card.cur):newAcct?newAcct.cur:((S.accts.find(a=>a.name===acct)||{}).cur||MC);
- const prevText=imp&&imp.name===name?imp.text:null;
- imp={name,acct,isCard,cur,newAcct,rows:[],text:null,how};
+function buildReview(name,acct,tx,lines,how,newAcct,card){
+ const isCard=!!card;
+ const cur=isCard?card.cur:newAcct?newAcct.cur:((S.accts.find(a=>a.name===acct)||{}).cur||MC);
+ const prevText=imp&&imp.name===name?imp.text:null,holder=stmt&&stmt.det?stmt.det.holder:null,fresh=!!(newAcct||(card&&card.isNew));
+ imp={name,acct,isCard,card,cur,newAcct,rows:[],text:null,how};
  const rows=tx.filter(t=>t.date&&t.amt>0&&t.amt<1e8).map((t,i)=>{
-  const g=guessAs(t,isCard,acct);
-  const x={i,date:t.date,desc:stmtSays(t.desc)||'Statement entry',amt:t.amt,dir:t.dir,cur,as:g.as,other:g.other||'',why:g.why||'',cat:catFor(t.desc),src:srcFor(t.desc),pm:pmFor(t.desc,isCard),itype:itypeFor(t.desc)};
-  x.dup=newAcct?false:isDup(x,acct,isCard);x.on=!x.dup&&x.as!=='skip';
+  const g=guessAs(t,isCard,acct,holder);
+  const x={i,date:t.date,desc:stmtSays(t.desc)||'Statement entry',amt:t.amt,dir:t.dir,cur,as:g.as,other:g.other||'',card:g.card||'',why:g.why||'',cat:catFor(t.desc),src:srcFor(t.desc),pm:pmFor(t.desc,isCard),itype:itypeFor(t.desc)};
+  x.dup=fresh?false:isDup(x,acct,isCard);x.on=!x.dup&&x.as!=='skip';
   return x;
  }).sort((a,b)=>a.date-b.date);
  imp.rows=rows;imp.text=lines?mask(lines.join('\n')).slice(0,90000):prevText;
@@ -1098,9 +1306,9 @@ function detailCell(x){
  if(x.as==='spend')return `<select class="rc" aria-label="Category">${opts(cats,x.cat)}</select>`;
  if(x.as==='income')return `<select class="rc" aria-label="Income source">${opts(srcs,x.src)}</select>`;
  if(x.as==='inv')return `<select class="rc" aria-label="Investment type">${opts(types,x.itype)}</select>`;
- if(x.as==='move')return others.length?`<select class="ro" aria-label="${x.dir==='out'?'Moved to':'Moved from'}">${opts(others,x.other||others[0])}</select>`:'<span class="small">Add your other account on the Accounts page first</span>';
+ if(x.as==='move')return `<select class="ro" aria-label="${x.dir==='out'?'Moved to':'Moved from'}">${opts([...others,NOT_IN],x.other||NOT_IN)}</select>`;
  if(x.as==='bill'&&imp.isCard)return `<select class="ro" aria-label="Paid from">${['<option value="">Not sure</option>',...S.accts.map(a=>`<option value="${esc(a.name)}"${a.name===x.other?' selected':''}>${esc(a.name)}</option>`)].join('')}</select>`;
- if(x.as==='bill')return `<span class="small">${esc(S.card.name)}</span>`;
+ if(x.as==='bill')return S.cards.length>1?`<select class="rb" aria-label="Card paid">${opts(S.cards.map(c=>c.name),x.card||S.cards[0].name)}</select>`:`<span class="small">${S.cards.length?esc(S.cards[0].name):'Your card, once you add it on the Accounts page'}</span>`;
  return '';
 }
 const detailHead=()=>imp.isCard?'Category, source or paid from':'Category, type or account';
@@ -1116,7 +1324,7 @@ function renderReview(){
 }
 const KIND_ORDER=['spend','income','inv','bill','move'];
 const KIND_WORD={spend:'spending',income:'income',inv:'investment',bill:'card bill',move:'move'};
-function picked(){const sel=imp.rows.filter(x=>x.on&&x.as!=='skip'&&!(x.as==='move'&&!x.other&&!S.accts.some(a=>a.name!==imp.acct)));const by={};KIND_ORDER.forEach(k=>by[k]=sel.filter(x=>x.as===k));return {sel,by}}
+function picked(){const sel=imp.rows.filter(x=>x.on&&x.as!=='skip');const by={};KIND_ORDER.forEach(k=>by[k]=sel.filter(x=>x.as===k));return {sel,by}}
 function pickedLine({by}){return KIND_ORDER.filter(k=>by[k].length).map(k=>`${by[k].length} ${KIND_WORD[k]}${by[k].length===1||k==='income'||k==='spend'?'':'s'} (${money(by[k].reduce((a,x)=>a+x.amt,0),imp.cur)})`).join(', ')}
 function updGo(){
  const p=picked(),sel=p.sel;
@@ -1129,9 +1337,10 @@ $('#rv-tbl').addEventListener('change',e=>{
  if(e.target.id==='rv-ck'){imp.rows.forEach(x=>{if(x.as!=='skip')x.on=e.target.checked});renderReview();return}
  const tr=e.target.closest('tr[data-i]');if(!tr)return;const x=imp.rows.find(r=>r.i===+tr.dataset.i);
  if(e.target.classList.contains('rk')){x.on=e.target.checked;if(x.on&&x.as==='skip')x.as=x.dir==='out'?'spend':(imp.isCard?'bill':'income');renderReview();return}
- if(e.target.classList.contains('ra')){x.as=e.target.value;if(x.as==='move'&&!x.other){const o=S.accts.find(a=>a.name!==imp.acct);x.other=o?o.name:''}x.dup=imp.newAcct?false:isDup(x,imp.acct,imp.isCard);x.on=x.as!=='skip'&&!x.dup;renderReview();return}
+ if(e.target.classList.contains('ra')){x.as=e.target.value;if(x.as==='move'&&!x.other)x.other=otherByBank(x.desc,imp.acct);if(x.as==='bill'&&!imp.isCard&&!x.card)x.card=cardForBill(x.desc);x.dup=imp.newAcct||(imp.card&&imp.card.isNew)?false:isDup(x,imp.acct,imp.isCard);x.on=x.as!=='skip'&&!x.dup;renderReview();return}
  if(e.target.classList.contains('rc')){if(x.as==='income')x.src=e.target.value;else if(x.as==='inv')x.itype=e.target.value;else x.cat=e.target.value}
  if(e.target.classList.contains('ro'))x.other=e.target.value;
+ if(e.target.classList.contains('rb')){x.card=e.target.value;x.dup=isDup(x,imp.acct,false);x.on=!x.dup;renderReview();return}
  if(e.target.classList.contains('rp'))x.pm=e.target.value;
  updGo();
 });
@@ -1146,18 +1355,35 @@ $('#rv-go').onclick=async()=>{
  if(imp.newAcct){
   const nm=cell(String(s?s.newName:imp.newAcct.name).trim()).slice(0,40);
   if(!nm)return fail('Give the new account a name.');
-  if(acctTaken(nm))return fail(/^credit card$/i.test(nm)?'Pick another name. Credit card is the name of your card.':`You already have an account called ${nm}. Pick it under Add to instead.`);
+  if(acctTaken(nm))return fail(`You already have an account or card called ${nm}. Pick another name.`);
   if(S.accts.length>=5)return fail('You already have 5 accounts. Pick one under Add to, or remove one on the Accounts page.');
   imp.newAcct.name=imp.acct=nm;
  }
+ const card=imp.card,det=s?s.det:{};
+ if(card&&card.isNew){
+  const nm=cell(String(s?s.cardName:card.name).trim()).slice(0,40);
+  if(!nm)return fail('Give the new card a name.');
+  if(acctTaken(nm))return fail(`You already have an account or card called ${nm}. Pick it under Add to, or use another name.`);
+  if(S.cards.length>=8)return fail('You already have 8 cards. Pick one under Add to, or remove one on the Accounts page.');
+  card.name=imp.acct=nm;
+ }
  const b=s&&!imp.isCard?s.bal:null,ex=imp.newAcct?null:S.accts.find(a=>a.name===imp.acct);
  const setBal=b&&(imp.newAcct||(ex&&(!pdate(ex.bankDate)||pdate(ex.bankDate)<b.closeDate)));
- const cardName=imp.isCard&&!S.card.nameRaw&&s?cell(String(s.cardName||'').trim()).slice(0,40)||'Credit card':'';
- const extra=[imp.newAcct?`This also adds ${imp.newAcct.name} to your accounts.`:'',setBal?`${imp.newAcct?'Its':`${imp.acct}'s`} bank balance is set to ${money2(b.close,imp.cur)} on ${fdatey(b.closeDate)}, from the statement.`:'',cardName?`Your credit card is set up as ${cardName}${s.det.limit?`, with a limit of ${money(s.det.limit,imp.cur)}`:''}.`:''].filter(Boolean).join(' ');
- const ok=await ask({title:`Add ${sel.length} ${sel.length===1?'entry':'entries'} to your tracker?`,body:`${pickedLine(p)}.${extra?' '+extra:''} Your dashboard and monthly figures update straight away, and you can delete any entry later on the Transactions page.`,ok:'Add entries'});
+ // A card statement says what the card owed on its statement date. That becomes the card's
+ // balance from then on, when it's newer than the one the card has.
+ const kc=card&&!card.isNew?S.cards.find(c=>c.name===card.name):null;
+ const setCardBal=card&&det.totalDue!=null&&det.stmtDate&&(!kc||!kc.start||kc.start<det.stmtDate);
+ const extra=[imp.newAcct?`This also adds ${imp.newAcct.name} to your accounts.`:'',
+  setBal?`${imp.newAcct?'Its':`${imp.acct}'s`} bank balance is set to ${money2(b.close,imp.cur)} on ${fdatey(b.closeDate)}, from the statement.`:'',
+  card&&card.isNew?`This also adds the card ${card.name}${det.limit?`, with a limit of ${money(det.limit,imp.cur)}`:''}.`:'',
+  setCardBal?`${card.name} is set to owe ${det.totalDue<0?'nothing, '+money2(-det.totalDue,imp.cur)+' in credit,':money2(det.totalDue,imp.cur)} on ${fdatey(det.stmtDate)}, as the statement says, so only purchases and payments after that date change what it owes.`:''].filter(Boolean).join(' ');
+ const fixes=sel.length?imp.rows.filter(x=>x.dup&&x.fix):[];
+ const fixLine=fixes.length?` ${fixes.length} ${fixes.length===1?'entry':'entries'} already in your tracker with no account ${fixes.length===1?'is':'are'} marked as ${imp.acct}.`:'';
+ const ok=await ask({title:`Add ${sel.length} ${sel.length===1?'entry':'entries'} to your tracker?`,body:`${pickedLine(p)}.${extra?' '+extra:''}${fixLine} Your dashboard and monthly figures update straight away. To take this statement out again, use Undo under Statements you've added.`,ok:'Add entries'});
  if(!ok)return;
  const btn=$('#rv-go');btn.disabled=true;btn.innerHTML='<span class="spin"></span> Adding…';
- const acct=imp.isCard?'':imp.acct,note=`From ${imp.acct} statement`,cur=imp.cur;
+ const acct=imp.acct,note=`From ${imp.acct} statement`,cur=imp.cur;
+ const id='st-'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
  const txt=s=>cell(scrub(s));
  try{
   if(imp.newAcct){
@@ -1171,19 +1397,27 @@ $('#rv-go').onclick=async()=>{
    if(ex.open==null)await call(SRV,'update_values',{range:`Accounts!B${ex.row}:C${ex.row}`,values:[[b.open,iso(b.openDate)]]});
    if(setBal)await call(SRV,'update_values',{range:`Accounts!K${ex.row}:L${ex.row}`,values:[[b.close,iso(b.closeDate)]]});
   }
-  if(cardName){
-   await call(SRV,'update_values',{range:"'Credit card'!B4:B5",values:[[cardName],[s.det.limit||'']]});
-   await call(SRV,'update_values',{range:"'Credit card'!B9:B9",values:[[cur]]});
+  if(card&&card.isNew){
+   if(S.cards.length>=8)throw {form:'You already have 8 cards. Remove one on the Accounts page first.'};
+   const row=5+S.cards.length;
+   await call(SRV,'update_values',{range:`'Credit card'!A${row}:H${row}`,values:[[cell(card.name),det.limit||'',det.stmtDate?det.stmtDate.getDate():'',det.dueDate?det.dueDate.getDate():'',setCardBal?det.totalDue:'',setCardBal?iso(det.stmtDate):'',card.cur,det.last4||'']]});
+  }else if(kc){
+   if(setCardBal)await call(SRV,'update_values',{range:`'Credit card'!E${kc.row}:F${kc.row}`,values:[[det.totalDue,iso(det.stmtDate)]]});
+   if(!kc.last4&&det.last4)await call(SRV,'update_values',{range:`'Credit card'!H${kc.row}:H${kc.row}`,values:[[det.last4]]});
+   if(!kc.limit&&det.limit)await call(SRV,'update_values',{range:`'Credit card'!B${kc.row}:B${kc.row}`,values:[[det.limit]]});
   }
   if(s&&!imp.isCard){const st=sess.vault.settings;st.acctHints=st.acctHints||{};st.acctHints[imp.acct]={bank:s.det.bank||'',type:s.det.type||'',last4:s.det.last4||''}}
-  if(by.spend.length)await call(SRV,'append_values',{range:'Spending!A1:H1',values:by.spend.map(x=>[serial(x.date),txt(x.desc)||'Statement entry',cell(x.cat),x.amt,cell(x.pm),cell(note),cell(acct),cur])});
-  if(by.income.length)await call(SRV,'append_values',{range:'Income!A1:F1',values:by.income.map(x=>[serial(x.date),cell(x.src),x.amt,txt(x.desc),cell(acct),cur])});
-  if(by.inv.length)await call(SRV,'append_values',{range:'Investments!A1:G1',values:by.inv.map(x=>[serial(x.date),txt(x.desc)||'Investment',cell(x.itype),x.amt,cell(note),cell(acct),cur])});
-  if(by.bill.length)await call(SRV,'append_values',{range:"'Credit card'!E3:I3",values:by.bill.map(x=>{const from=imp.isCard?x.other:imp.acct;return [serial(x.date),imp.isCard?x.amt:r2(conv(x.amt,cur,S.card.cur)),cell(from),cell(note),cell(from)]})});
-  const mv=by.move.filter(x=>x.other);
-  if(mv.length)await call(SRV,'append_values',{range:'Accounts!A13:E13',values:mv.map(x=>{const oc=(S.accts.find(a=>a.name===x.other)||{}).cur||MC;return x.dir==='out'?[serial(x.date),cell(imp.acct),cell(x.other),x.amt,cell(note)]:[serial(x.date),cell(x.other),cell(imp.acct),r2(conv(x.amt,cur,oc)),cell(note)]})});
+  for(const x of fixes)await call(SRV,'update_values',{range:`${x.fix.tab}!${x.fix.col}${x.fix.row}:${x.fix.col}${x.fix.row}`,values:[[cell(acct)]]});
+  if(by.spend.length)await call(SRV,'append_values',{range:'Spending!A1:I1',values:by.spend.map(x=>[serial(x.date),txt(x.desc)||'Statement entry',cell(x.cat),x.amt,cell(imp.isCard?'Credit card':x.pm),cell(note),cell(acct),cur,id])});
+  if(by.income.length)await call(SRV,'append_values',{range:'Income!A1:G1',values:by.income.map(x=>[serial(x.date),cell(x.src),x.amt,txt(x.desc),cell(imp.isCard?'':acct),cur,id])});
+  if(by.inv.length)await call(SRV,'append_values',{range:'Investments!A1:H1',values:by.inv.map(x=>[serial(x.date),txt(x.desc)||'Investment',cell(x.itype),x.amt,cell(note),cell(acct),cur,id])});
+  if(by.bill.length)await call(SRV,'append_values',{range:"'Credit card'!A16:G16",values:by.bill.map(x=>{
+   if(imp.isCard)return [serial(x.date),x.amt,cell(x.other),cell(note),cell(x.other),cell(acct),id];
+   const k=S.cards.find(c=>c.name===x.card)||S.cards[0];
+   return [serial(x.date),k?r2(conv(x.amt,cur,k.cur)):x.amt,cell(acct),cell(note),cell(acct),cell(k?k.name:''),id]})});
+  if(by.move.length)await call(SRV,'append_values',{range:'Accounts!A13:F13',values:by.move.map(x=>{const o=x.other||NOT_IN,oc=(S.accts.find(a=>a.name===o)||{}).cur||cur;return x.dir==='out'?[serial(x.date),cell(acct),cell(o),x.amt,cell(note),id]:[serial(x.date),cell(o),cell(acct),r2(conv(x.amt,cur,oc)),cell(note),id]})});
   const ds=sel.map(x=>+x.date);
-  sess.vault.imports.push({at:Date.now(),acct:imp.acct,from:Math.min(...ds),to:Math.max(...ds),spend:by.spend.length+by.inv.length+(imp.isCard?0:by.bill.length)+by.move.filter(x=>x.dir==='out').length,income:by.income.length+(imp.isCard?by.bill.length:0)+by.move.filter(x=>x.dir==='in').length});
+  sess.vault.imports.push({id,card:imp.isCard,at:Date.now(),acct:imp.acct,from:Math.min(...ds),to:Math.max(...ds),spend:by.spend.length+by.inv.length+(imp.isCard?0:by.bill.length)+by.move.filter(x=>x.dir==='out').length,income:by.income.length+(imp.isCard?by.bill.length:0)+by.move.filter(x=>x.dir==='in').length});
   sess.vault.imports=sess.vault.imports.slice(-60);
   saveVault().catch(()=>{});
   toast(`Added ${sel.length} ${sel.length===1?'entry':'entries'} from the statement.`);
@@ -1375,19 +1609,32 @@ const txt=v=>v instanceof Date?'':String(v??'').trim();
 const VIEW_TABS=/^(dashboard|monthly summary|how to use)$/i;
 function bookSetup(sheets){
  const by=re=>sheets.find(x=>re.test(String(x.name||'').trim())),out={tabs:new Set()};
- const cc=by(/^credit card$/i);
+ const cc=by(/^credit cards?$/i);
  if(cc){
-  const rows=cc.rows||[],lab=k=>{const r=rows.find(r=>r&&nrm(r[0]).startsWith(k));return r?r[1]:undefined};
-  const name=txt(lab('card name')).slice(0,40),limit=numIn(lab('credit limit'));
-  if(name||limit)out.card={name,limit:limit||'',stmt:dayIn(lab('statement')),due:dayIn(lab('payment due')),before:numIn(lab('owed before'))||'',cur:curIn(lab('card currency'))};
-  let h=-1,c0=-1;
-  for(let i=0;i<Math.min(rows.length,12)&&h<0;i++){const r=rows[i]||[];for(let j=2;j<r.length-1;j++)if(nrm(r[j])==='date'&&/amount/.test(nrm(r[j+1]))){h=i;c0=j;break}}
-  if(h>=0){
-   const H=(rows[h]||[]).map(nrm),ci=re=>H.findIndex((x,j)=>j>c0+1&&re.test(x)),fi=ci(/paid from/),ni=ci(/note/),bi=ci(/bank account|^account/);
-   out.bills=[];
-   for(let i=h+1;i<rows.length;i++){const r=rows[i]||[],d=pAny(r[c0]),a=Math.abs(amtOf(r[c0+1]));if(!d||!(a>0)||a>=1e9)continue;out.bills.push({date:d,amt:Math.round(a*100)/100,from:txt(r[fi]),notes:txt(r[ni]),bank:txt(r[bi])})}
+  const rows=cc.rows||[];
+  // From 1.5.1 the tab lists several cards under a heading row ("Card", "Credit limit", ...), with the
+  // bill payments further down in columns A to F. Before that it held one card as labels in A and B,
+  // with the bill payments in columns E to I.
+  const hc=rows.findIndex(r=>r&&nrm(r[0])==='card'&&/credit limit/.test(nrm(r[1])));
+  if(hc>=0){
+   out.cards=[];
+   for(let i=hc+1;i<rows.length&&out.cards.length<8;i++){const r=rows[i]||[],n=txt(r[0]).slice(0,40);if(!n)continue;if(/^all cards/i.test(n))break;
+    const sd=pAny(r[5]);out.cards.push({name:n,limit:numIn(r[1])||'',stmt:dayIn(r[2]),due:dayIn(r[3]),before:numIn(r[4])??'',start:sd?iso(sd):'',cur:curIn(r[6]),last4:String(txt(r[7])).replace(/\D/g,'').slice(-4)})}
+   if(!out.cards.length)delete out.cards;
+  }else{
+   const lab=k=>{const r=rows.find(r=>r&&nrm(r[0]).startsWith(k));return r?r[1]:undefined};
+   const name=txt(lab('card name')).slice(0,40),limit=numIn(lab('credit limit'));
+   if(name||limit)out.cards=[{name:name||'Credit card',limit:limit||'',stmt:dayIn(lab('statement')),due:dayIn(lab('payment due')),before:numIn(lab('owed before'))??'',start:'',cur:curIn(lab('card currency')),last4:''}];
   }
-  if(out.card||out.bills)out.tabs.add(cc.name);
+  let h=-1,c0=-1;
+  for(let i=0;i<Math.min(rows.length,40)&&h<0;i++){const r=rows[i]||[];for(let j=0;j<r.length-1;j++)if(nrm(r[j])==='date'&&/amount/.test(nrm(r[j+1]))){h=i;c0=j;break}}
+  if(h>=0){
+   const H=(rows[h]||[]).map(nrm),ci=re=>H.findIndex((x,j)=>j>c0+1&&re.test(x)),fi=ci(/paid from/),ni=ci(/note/),bi=ci(/bank account|^account/),ki=ci(/^card$/);
+   const one=out.cards&&out.cards.length===1&&ki<0?out.cards[0].name:'';
+   out.bills=[];
+   for(let i=h+1;i<rows.length;i++){const r=rows[i]||[],d=pAny(r[c0]),a=Math.abs(amtOf(r[c0+1]));if(!d||!(a>0)||a>=1e9)continue;out.bills.push({date:d,amt:Math.round(a*100)/100,from:txt(r[fi]),notes:txt(r[ni]),bank:txt(r[bi]),card:ki>=0?txt(r[ki]).slice(0,40):one})}
+  }
+  if(out.cards||out.bills)out.tabs.add(cc.name);
  }
  const ac=by(/^(bank )?accounts$/i);
  if(ac){
@@ -1415,8 +1662,12 @@ function bookSetup(sheets){
 // What each part of the file's settings would change, and whether to bring it in by default.
 function setupParts(st){
  const parts=[],k=(d,a)=>iso(d)+'|'+(+a).toFixed(2);
- if(st.card){const mine=!!(S.card.nameRaw||S.card.limit);parts.push({id:'card',label:'Card details',line:(st.card.name||'Credit card')+(mine?'. Replaces the details you have now.':''),on:!mine})}
- if(st.bills&&st.bills.length){const have=new Set(S.card.bills.map(b=>k(b.date,b.amt)));st.bills.forEach(b=>{b.dup=have.has(k(b.date,b.amt))});const n=st.bills.filter(b=>!b.dup).length;if(n)parts.push({id:'bills',label:'Card bill payments',line:`${n} new${n<st.bills.length?', '+(st.bills.length-n)+' already in your tracker':''}`,on:true})}
+ if(st.cards&&st.cards.length){
+  const have=new Set(S.cards.map(c=>c.name.toLowerCase())),fresh=st.cards.filter(c=>!have.has(c.name.toLowerCase())&&!S.accts.some(a=>a.name.toLowerCase()===c.name.toLowerCase())),room=Math.max(0,8-S.cards.length);
+  st.newCards=fresh.slice(0,room);
+  if(st.newCards.length)parts.push({id:'cards',label:'Credit cards',line:st.newCards.map(c=>c.name).join(', ')+(fresh.length>room?`. ${fresh.length-room} more left out, because the app keeps eight at most.`:''),on:true});
+ }
+ if(st.bills&&st.bills.length){const have=new Set(S.bills.map(b=>k(b.date,b.amt)));st.bills.forEach(b=>{b.dup=have.has(k(b.date,b.amt))});const n=st.bills.filter(b=>!b.dup).length;if(n)parts.push({id:'bills',label:'Card bill payments',line:`${n} new${n<st.bills.length?', '+(st.bills.length-n)+' already in your tracker':''}`,on:true})}
  if(st.accts&&st.accts.length){
   const have=new Set(S.accts.map(a=>a.name.toLowerCase())),fresh=st.accts.filter(a=>!have.has(a.name.toLowerCase())),room=Math.max(0,5-S.accts.length);
   st.newAccts=fresh.slice(0,room);
@@ -1452,14 +1703,18 @@ async function applySetup(st,on){
   }
   done.push('limits and currencies');
  }
- if(on.card&&st.card){const d=st.card;await call(SRV,'update_values',{range:"'Credit card'!B4:B9",values:[[cell(d.name)],[d.limit],[d.stmt],[d.due],[d.before],[d.cur||MC]]});done.push('card details')}
- if(on.bills&&st.bills){const v=st.bills.filter(b=>!b.dup).sort((a,b)=>a.date-b.date).map(b=>[serial(b.date),b.amt,cell(b.from),cell(b.notes),cell(b.bank)]);for(let i=0;i<v.length;i+=200)await call(SRV,'append_values',{range:"'Credit card'!E3:I3",values:v.slice(i,i+200)});if(v.length)done.push(v.length+' card bill payment'+(v.length===1?'':'s'))}
+ if(on.cards&&st.newCards&&st.newCards.length){
+  let row=5+S.cards.length;
+  for(const d of st.newCards){await call(SRV,'update_values',{range:`'Credit card'!A${row}:H${row}`,values:[[cell(d.name),d.limit,d.stmt,d.due,d.before,d.start,d.cur||'',d.last4]]});row++}
+  done.push(st.newCards.length+' card'+(st.newCards.length===1?'':'s'));
+ }
+ if(on.bills&&st.bills){const v=st.bills.filter(b=>!b.dup).sort((a,b)=>a.date-b.date).map(b=>[serial(b.date),b.amt,cell(b.from),cell(b.notes),cell(b.bank),cell(b.card)]);for(let i=0;i<v.length;i+=200)await call(SRV,'append_values',{range:"'Credit card'!A16:F16",values:v.slice(i,i+200)});if(v.length)done.push(v.length+' card bill payment'+(v.length===1?'':'s'))}
  if(on.moves&&st.moves){const v=st.moves.filter(m=>!m.dup).sort((a,b)=>a.date-b.date).map(m=>[serial(m.date),cell(m.from),cell(m.to),m.amt,cell(m.notes)]);for(let i=0;i<v.length;i+=200)await call(SRV,'append_values',{range:'Accounts!A13:E13',values:v.slice(i,i+200)});if(v.length)done.push(v.length+' transfer'+(v.length===1?'':'s'))}
  return done;
 }
 const same=(list,v)=>{const l=String(v||'').toLowerCase();return l?list.find(x=>String(x).toLowerCase()===l)||'':''};
 function bookRow(kind,r){
- const extra=[],accts=S.accts.map(a=>a.name);
+ const extra=[],accts=[...S.accts.map(a=>a.name),...(kind==='spend'?S.cards.map(c=>c.name):[])];
  const acct=same(accts,r.acct);if(r.acct&&!acct)extra.push('Account: '+r.acct);
  const cur=r.cur||(S.accts.find(x=>x.name===acct)||{}).cur||MC;
  if(kind==='spend'){

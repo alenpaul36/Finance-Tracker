@@ -19,7 +19,8 @@
   const blank = row => !row || row.every(v => v === '' || v == null);
   const col = n => { let s = ''; n += 1; while (n) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = Math.floor((n - 1) / 26); } return s; };
   const RATE_OF = ref => `IFERROR(INDEX(Categories!$L$2:$L$5,MATCH(IF(${ref}="","INR",${ref}),Categories!$K$2:$K$5,0)),1)`;
-  const MAINRATE = 'Categories!$L$8', CARDRATE = 'Categories!$L$9';
+  const MAINRATE = 'Categories!$L$8';
+  const CARD0 = 5, CARD1 = 12, CTOT = 13, BILL0 = 17; // sheet rows on the Credit card tab
 
   function build(ExcelJS, tabs, opts) {
     opts = opts || {};
@@ -30,13 +31,14 @@
     for (let r = 1; r <= 4; r++) { const k = curOf((cat[r] || [])[10]); const v = numOf((cat[r] || [])[11]); if ((cat[r] || [])[10] && v > 0) rates[k] = k === 'INR' ? 1 : v; }
     const main = curOf((cat[6] || [])[11]);
     const cc = G('Credit card');
-    const cardCur = curOf((cc[8] || [])[1]);
-    const MF = fmt(main), MF0 = fmt(main, 0), CF = fmt(cardCur), CF0 = fmt(cardCur, 0), MS = SYM[main], CS = SYM[cardCur];
+    const MF = fmt(main), MF0 = fmt(main, 0), MS = SYM[main];
 
     // ---- read the inputs
     const logs = (name, width, dateCol) => G(name).slice(1).filter(r => !blank(r) && dateOf(r[dateCol])).map(r => Array.from({ length: width }, (_, i) => r[i]));
     const spend = logs('Spending', 8, 0), income = logs('Income', 6, 0), invest = logs('Investments', 7, 0);
-    const bills = cc.slice(3).filter(r => r && dateOf(r[4])).map(r => [r[4], r[5], r[6], r[7], r[8]]);
+    // Cards on rows 5 to 12 of the app's Credit card tab, bill payments from row 17.
+    const cards = cc.slice(4, 12).filter(r => r && textOf(r[0]).trim()).map(r => r.slice(0, 8));
+    const bills = cc.slice(16).filter(r => r && dateOf(r[0])).map(r => [r[0], r[1], r[2], r[3], r[4], r[5]]);
     const ac = G('Accounts');
     const accts = []; for (let r = 4; r <= 8; r++) { const x = ac[r] || []; accts.push(x); }
     const moves = ac.slice(13).filter(r => r && dateOf(r[0])).map(r => [r[0], r[1], r[2], r[3], r[4]]);
@@ -53,9 +55,9 @@
     if (first < latest) first = latest;
     if (first > thisM) first = thisM;
 
-    const RS = Math.max(500, spend.length + 300), RI = Math.max(300, income.length + 200), RV = Math.max(300, invest.length + 200), RB = Math.max(200, bills.length + 100) + 3, RT = Math.max(200, moves.length + 100) + 13;
+    const RS = Math.max(500, spend.length + 300), RI = Math.max(300, income.length + 200), RV = Math.max(300, invest.length + 200), RB = Math.max(200, bills.length + 100) + BILL0 - 1, RT = Math.max(200, moves.length + 100) + 13;
     const rng = (tab, c, last, from = 2) => `${tab}!$${c}$${from}:$${c}$${last}`;
-    const SP = c => rng('Spending', c, RS), IN = c => rng('Income', c, RI), IV = c => rng('Investments', c, RV), CB = c => rng("'Credit card'", c, RB, 4);
+    const SP = c => rng('Spending', c, RS), IN = c => rng('Income', c, RI), IV = c => rng('Investments', c, RV), CB = c => rng("'Credit card'", c, RB, BILL0);
     const inMonth = (tab, dcol, m) => `${tab(dcol)},">="&${m},${tab(dcol)},"<"&EDATE(${m},1)`;
 
     const wb = new ExcelJS.Workbook();
@@ -135,7 +137,6 @@
       fillR(sh, 'L3:L5', PEACH); boxR(sh, 'K2:L5');
       put(sh, 'K7', 'Main currency', { font: { bold: true } }); put(sh, 'L7', main); fillR(sh, 'L7', PEACH); list(sh, 'L7', '$K$2:$K$5');
       put(sh, 'K8', 'Rupees for 1 unit of the main currency', { font: { color: { argb: GREY } } }); put(sh, 'L8', F('INDEX($L$2:$L$5,MATCH($L$7,$K$2:$K$5,0))'), { numFmt: '0.####' });
-      put(sh, 'K9', 'Rupees for 1 unit of the card currency', { font: { color: { argb: GREY } } }); put(sh, 'L9', F(RATE_OF("'Credit card'!$B$9")), { numFmt: '0.####' });
       put(sh, 'K11', 'Rates are the ones you set in Finance Tracker. It never fetches them from the internet.', { font: { italic: true, color: { argb: GREY } } });
       widths(sh, [26, 18, 46, 3, 16, 3, 24, 3, 18, 3, 12, 14]);
       sh.views = [{ state: 'frozen', ySplit: 1 }];
@@ -143,28 +144,52 @@
 
     // ---- Credit card
     {
-      const sh = ws['Credit card'], d = r => (cc[r] || [])[1];
-      title(sh, 'A1', 'Credit card');
-      put(sh, 'A2', 'Card purchases are logged on Spending with payment method Credit card. Bill payments are listed on the right, so nothing counts twice.', { font: { color: { argb: GREY } } });
-      put(sh, 'A3', 'Card details'); head(sh, 3, 0, 1);
-      const det = [['Card name', textOf(d(3)) || null], [`Credit limit (${cardCur})`, numOf(d(4))], ['Statement date (day of month)', numOf(d(5))], ['Payment due date (day of month)', numOf(d(6))], [`Owed before you started logging (${cardCur})`, numOf(d(7))], ['Card currency', cardCur]];
-      det.forEach(([a, b], i) => { put(sh, `A${i + 4}`, a); put(sh, `B${i + 4}`, b == null ? null : b); });
-      fillR(sh, 'B4:B9', PEACH); sh.getCell('B5').numFmt = CF; sh.getCell('B8').numFmt = CF; list(sh, 'B9', 'Categories!$K$2:$K$5'); boxR(sh, 'A4:B9');
-      put(sh, 'A10', 'Where the card stands'); head(sh, 10, 0, 1);
-      const due = 'IF(N(B7)=0,"",IF(DAY(TODAY())<=B7,DATE(YEAR(TODAY()),MONTH(TODAY()),B7),DATE(YEAR(EDATE(TODAY(),1)),MONTH(EDATE(TODAY(),1)),B7)))';
-      [['Spent on the card (all purchases logged)', `SUMIFS(${SP('I')},${SP('E')},"Credit card")*${MAINRATE}/${CARDRATE}`, CF],
-        ['Bill payments made', `SUM($F$4:$F$${RB})`, CF], ['Owed now', 'N(B8)+B11-B12', CF], ['Available credit', 'IF(N(B5)=0,"",B5-B13)', CF],
-        ['Credit used', 'IF(N(B5)=0,"",B13/B5)', PCT], ['Next payment due', due, DATE]].forEach(([a, f, nf], i) => { put(sh, `A${i + 11}`, a); put(sh, `B${i + 11}`, F(f), { numFmt: nf }); });
-      sh.getRow(13).font = { bold: true }; boxR(sh, 'A11:B16');
-      put(sh, 'A18', 'How the card is counted'); head(sh, 18, 0, 1);
-      put(sh, 'A19', 'Card purchases count as spending on the day you buy, so the bill payment is not counted again.');
-      put(sh, 'A20', 'Paying the bill moves money from your bank to the card, which lowers what you owe.');
-      put(sh, 'E2', 'Bill payments'); head(sh, 2, 4, 9);
-      sh.getRow(3).getCell(5).value = 'Date'; ['Amount paid', 'Paid from', 'Notes', 'Bank account', `Amount in ${main}`].forEach((t, i) => { sh.getRow(3).getCell(6 + i).value = t; }); head(sh, 3, 4, 9);
-      bills.forEach((b, i) => { const r = i + 4; put(sh, `E${r}`, dateOf(b[0])); put(sh, `F${r}`, numOf(b[1])); put(sh, `G${r}`, textOf(b[2]) || null); put(sh, `H${r}`, textOf(b[3]) || null); put(sh, `I${r}`, textOf(b[4]) || null); });
-      for (let r = 4; r <= RB; r++) { sh.getCell(`E${r}`).numFmt = DATE; sh.getCell(`F${r}`).numFmt = CF; put(sh, `J${r}`, F(`IF(OR(E${r}="",F${r}=""),"",F${r}*${CARDRATE}/${MAINRATE})`), { numFmt: MF, font: { color: { argb: GREY } } }); }
-      dateCheck(sh, `E4:E${RB}`); list(sh, `G4:G${RB}`, ACCTS); list(sh, `I4:I${RB}`, ACCTS);
-      widths(sh, [42, 20, 3, 3, 13, 15, 18, 26, 18, 16]);
+      const sh = ws['Credit card'];
+      title(sh, 'A1', 'Credit cards');
+      put(sh, 'A2', 'Card purchases are logged on Spending with payment method Credit card and the card in the Account column. Bill payments are listed below, so nothing counts twice. Only purchases and payments after a card\'s start date change what it owes.', { font: { color: { argb: GREY } } });
+      const H = ['Card', 'Credit limit', 'Statement day', 'Payment due day', 'Owed on the start date', 'Start date', 'Currency', 'Last 4 (kept in the app only)', 'Spent since then', 'Paid since then', 'Owed now', 'Available credit', 'Credit used', 'Next payment due', 'Rupees for 1', `Limit in ${main}`, `Owed in ${main}`, `Owed (if any) in ${main}`, 'Due, if owed'];
+      sh.getRow(4).values = H; head(sh, 4, 0, 18); sh.getRow(4).height = 32;
+      const NAMES = `$A$${CARD0}:$A$${CARD1}`;
+      // A purchase or payment whose card isn't in the list counts toward the first card.
+      const other = (amt, cardCol, dcol, r) => r === CARD0 ? `+SUMPRODUCT(ISNA(MATCH(${cardCol},${NAMES},0))*(${dcol}>N($F${r})),${amt})` : '';
+      const spendOther = r => r === CARD0 ? `+SUMPRODUCT((${SP('E')}="Credit card")*ISNA(MATCH(${SP('G')},${NAMES},0))*(${SP('A')}>N($F${r})),${SP('I')})` : '';
+      for (let r = CARD0; r <= CARD1; r++) {
+        const k = cards[r - CARD0];
+        if (k) { put(sh, `A${r}`, textOf(k[0])); put(sh, `B${r}`, numOf(k[1])); put(sh, `C${r}`, numOf(k[2])); put(sh, `D${r}`, numOf(k[3])); put(sh, `E${r}`, numOf(k[4])); put(sh, `F${r}`, dateOf(k[5])); put(sh, `G${r}`, textOf(k[6]) ? curOf(k[6]) : null); }
+        const on = `$A${r}=""`;
+        put(sh, `O${r}`, F(`IF(${on},"",IF($G${r}="",${MAINRATE},${RATE_OF('$G' + r)}))`), { numFmt: '0.####', font: { color: { argb: GREY } } });
+        put(sh, `I${r}`, F(`IF(${on},"",(SUMIFS(${SP('I')},${SP('E')},"Credit card",${SP('G')},$A${r},${SP('A')},">"&N($F${r}))${spendOther(r)})*${MAINRATE}/$O${r})`));
+        put(sh, `J${r}`, F(`IF(${on},"",SUMIFS(${CB('B')},${CB('F')},$A${r},${CB('A')},">"&N($F${r}))${other(CB('B'), CB('F'), CB('A'), r)})`));
+        put(sh, `K${r}`, F(`IF(${on},"",N($E${r})+$I${r}-$J${r})`));
+        put(sh, `L${r}`, F(`IF(OR(${on},N($B${r})=0),"",$B${r}-MAX($K${r},0))`));
+        put(sh, `M${r}`, F(`IF(OR(${on},N($B${r})=0),"",MAX($K${r},0)/$B${r})`), { numFmt: PCT });
+        put(sh, `N${r}`, F(`IF(OR(${on},N($D${r})=0),"",IF(DAY(TODAY())<=$D${r},DATE(YEAR(TODAY()),MONTH(TODAY()),$D${r}),DATE(YEAR(EDATE(TODAY(),1)),MONTH(EDATE(TODAY(),1)),$D${r})))`), { numFmt: DATE });
+        put(sh, `P${r}`, F(`IF(${on},0,N($B${r})*$O${r}/${MAINRATE})`), { numFmt: MF, font: { color: { argb: GREY } } });
+        put(sh, `Q${r}`, F(`IF(${on},0,$K${r}*$O${r}/${MAINRATE})`), { numFmt: MF, font: { color: { argb: GREY } } });
+        put(sh, `R${r}`, F(`IF(${on},0,MAX($K${r},0)*$O${r}/${MAINRATE})`), { numFmt: MF, font: { color: { argb: GREY } } });
+        put(sh, `S${r}`, F(`IF(AND(N($R${r})>0,ISNUMBER($N${r})),$N${r},"")`), { numFmt: DATE, font: { color: { argb: GREY } } });
+        ['B', 'E', 'I', 'J', 'K', 'L'].forEach(c => { sh.getCell(`${c}${r}`).numFmt = '#,##0.00'; });
+        sh.getCell(`F${r}`).numFmt = DATE;
+      }
+      fillR(sh, `A${CARD0}:H${CARD1}`, PEACH); boxR(sh, `A${CARD0}:S${CTOT}`);
+      dateCheck(sh, `F${CARD0}:F${CARD1}`); list(sh, `G${CARD0}:G${CARD1}`, 'Categories!$K$2:$K$5');
+      put(sh, `A${CTOT}`, `All cards (${main})`);
+      put(sh, `B${CTOT}`, F(`SUM(P${CARD0}:P${CARD1})`), { numFmt: MF });
+      put(sh, `K${CTOT}`, F(`SUM(R${CARD0}:R${CARD1})`), { numFmt: MF });
+      put(sh, `L${CTOT}`, F(`IF(B${CTOT}=0,"",B${CTOT}-SUM(R${CARD0}:R${CARD1}))`), { numFmt: MF });
+      put(sh, `M${CTOT}`, F(`IF(B${CTOT}=0,"",SUM(R${CARD0}:R${CARD1})/B${CTOT})`), { numFmt: PCT });
+      put(sh, `N${CTOT}`, F(`IF(COUNT(S${CARD0}:S${CARD1})=0,"",MIN(S${CARD0}:S${CARD1}))`), { numFmt: DATE });
+      fillR(sh, `A${CTOT}:S${CTOT}`, MINT); sh.getRow(CTOT).font = { bold: true };
+      put(sh, `A${BILL0 - 2}`, 'Bill payments'); head(sh, BILL0 - 2, 0, 6);
+      sh.getRow(BILL0 - 1).values = ['Date', 'Amount paid (card currency)', 'Paid from', 'Notes', 'Bank account', 'Card', `Amount in ${main}`]; head(sh, BILL0 - 1, 0, 6); sh.getRow(BILL0 - 1).height = 30;
+      bills.forEach((b, i) => { const r = i + BILL0; put(sh, `A${r}`, dateOf(b[0])); put(sh, `B${r}`, numOf(b[1])); put(sh, `C${r}`, textOf(b[2]) || null); put(sh, `D${r}`, textOf(b[3]) || null); put(sh, `E${r}`, textOf(b[4]) || null); put(sh, `F${r}`, textOf(b[5]) || null); });
+      for (let r = BILL0; r <= RB; r++) {
+        sh.getCell(`A${r}`).numFmt = DATE; sh.getCell(`B${r}`).numFmt = '#,##0.00';
+        put(sh, `G${r}`, F(`IF(OR(A${r}="",B${r}=""),"",IFERROR(B${r}*IFERROR(INDEX($O$${CARD0}:$O$${CARD1},MATCH(F${r},${NAMES},0)),$O$${CARD0})/${MAINRATE},B${r}))`), { numFmt: MF, font: { color: { argb: GREY } } });
+      }
+      dateCheck(sh, `A${BILL0}:A${RB}`); list(sh, `C${BILL0}:C${RB}`, ACCTS); list(sh, `E${BILL0}:E${RB}`, ACCTS); list(sh, `F${BILL0}:F${RB}`, NAMES);
+      widths(sh, [22, 15, 11, 11, 15, 13, 10, 9, 15, 15, 15, 15, 11, 15, 11, 14, 14, 14, 13]);
+      sh.views = [{ state: 'frozen', ySplit: 4 }];
     }
 
     // ---- Accounts
@@ -182,7 +207,7 @@
         put(sh, `D${r}`, F(`IF($A${r}="","",SUMIFS(${IN('G')},${IN('E')},$A${r},${IN('A')},">="&${on})${conv})`));
         put(sh, `E${r}`, F(`IF($A${r}="","",SUMIFS(${SP('I')},${SP('G')},$A${r},${SP('A')},">="&${on})${conv})`));
         put(sh, `F${r}`, F(`IF($A${r}="","",SUMIFS(${IV('H')},${IV('F')},$A${r},${IV('A')},">="&${on},${IV('A')},"<="&TODAY())${conv})`));
-        put(sh, `G${r}`, F(`IF($A${r}="","",SUMIFS(${CB('J')},${CB('I')},$A${r},${CB('E')},">="&${on})${conv})`));
+        put(sh, `G${r}`, F(`IF($A${r}="","",SUMIFS(${CB('G')},${CB('E')},$A${r},${CB('A')},">="&${on})${conv})`));
         put(sh, `H${r}`, F(`IF($A${r}="","",SUMIFS($F$${RT0}:$F$${RT},$C$${RT0}:$C$${RT},$A${r},$A$${RT0}:$A$${RT},">="&${on})${conv})`));
         put(sh, `I${r}`, F(`IF($A${r}="","",SUMIFS($D$${RT0}:$D$${RT},$B$${RT0}:$B$${RT},$A${r},$A$${RT0}:$A$${RT},">="&${on}))`));
         put(sh, `J${r}`, F(`IF($A${r}="","",IF($B${r}="","Add opening balance",$B${r}+$D${r}-$E${r}-$F${r}-$G${r}+$H${r}-$I${r}))`));
@@ -206,7 +231,7 @@
       dateCheck(sh, `A${RT0}:A${RT}`); list(sh, `B${RT0}:C${RT}`, '$A$5:$A$9');
       put(sh, 'H12', 'Logged without a bank account'); head(sh, 12, 7, 8);
       put(sh, 'H13', "Where it's logged"); put(sh, 'I13', 'Entries'); head(sh, 13, 7, 8);
-      [['Spending', `COUNTIFS(${SP('A')},"<>",${SP('G')},"")`], ['Income', `COUNTIFS(${IN('A')},"<>",${IN('E')},"")`], ['Card bills', `COUNTIFS(${CB('E')},"<>",${CB('I')},"")`]].forEach(([a, f], i) => { put(sh, `H${i + 14}`, a); put(sh, `I${i + 14}`, F(f)); });
+      [['Spending', `COUNTIFS(${SP('A')},"<>",${SP('G')},"")`], ['Income', `COUNTIFS(${IN('A')},"<>",${IN('E')},"")`], ['Card bills', `COUNTIFS(${CB('A')},"<>",${CB('E')},"")`]].forEach(([a, f], i) => { put(sh, `H${i + 14}`, a); put(sh, `I${i + 14}`, F(f)); });
       widths(sh, [20, 16, 13, 16, 14, 14, 14, 18, 14, 18, 16, 13, 18, 10, 12]);
       sh.views = [{ state: 'frozen', ySplit: 4 }];
     }
@@ -250,7 +275,7 @@
       rowF(R.rate, 'Savings rate', (m, c) => `IF(N(${c}${R.income})=0,"",${c}${R.save}/${c}${R.income})`, { tot: `IF(N(O${R.income})=0,"",O${R.save}/O${R.income})` });
       put(sh, `A${R.cardH}`, 'Credit card'); head(sh, R.cardH, 0, 17);
       rowF(R.card, 'Spent on credit card', m => `SUMIFS(${SP('I')},${SP('E')},"Credit card",${inMonth(SP, 'A', m)})`);
-      rowF(R.bill, 'Credit card bill paid', m => `SUMIFS(${CB('J')},${inMonth(CB, 'E', m)})`);
+      rowF(R.bill, 'Credit card bill paid', m => `SUMIFS(${CB('G')},${inMonth(CB, 'A', m)})`);
       put(sh, `A${R.invH}`, 'Investments'); head(sh, R.invH, 0, 17);
       rowF(R.inv, 'Invested (counts once the date has passed)', m => `SUMIFS(${IV('H')},${inMonth(IV, 'A', m)},${IV('A')},"<="&TODAY())`);
       rowF(R.left, 'Cash left after investing', (m, c) => `${c}${R.save}-${c}${R.inv}`);
@@ -300,8 +325,9 @@
       tile(3, 5, 'Spending', mon(sp), MF0, `IF(${sp(prev)}=0,"Nothing logged the month before",TEXT(ABS(${sp(MSEL)}-${sp(prev)})/${sp(prev)},"0%")&IF(${sp(MSEL)}>=${sp(prev)}," more"," less")&" than the month before")`);
       tile(5, 5, 'Savings', `${inc(MSEL)}-${sp(MSEL)}`, MF0, `"Whole period "&${money0(whole(R.save), MS)}`);
       tile(7, 5, 'Savings rate', `IF(${inc(MSEL)}=0,"",(${inc(MSEL)}-${sp(MSEL)})/${inc(MSEL)})`, PCT, `"Whole period "&IF(N(${whole(R.income)})=0,"-",TEXT(${whole(R.save)}/${whole(R.income)},"0.0%"))`);
-      tile(9, 5, 'Credit card owed', "'Credit card'!$B$13", CF0, `IF(N('Credit card'!$B$5)=0,"Add your card limit on the Credit card tab","Available "&${money0("'Credit card'!$B$14", CS)}&" of "&${money0("'Credit card'!$B$5", CS)}&IF('Credit card'!$B$16="","",". Due "&TEXT('Credit card'!$B$16,"d mmm")))`);
-      const used = tile(11, 5, 'Credit used', "'Credit card'!$B$15", PCT, `"Try to stay under "&TEXT(${WARN},"0%")`);
+      const CT = c => `'Credit card'!$${c}$${CTOT}`;
+      tile(9, 5, 'Credit cards owe', CT('K'), MF0, `IF(N(${CT('B')})=0,"Add your card limits on the Credit card tab","Available "&${money0(CT('L'), MS)}&" of "&${money0(CT('B'), MS)}&IF(${CT('N')}="","",". Next due "&TEXT(${CT('N')},"d mmm")))`);
+      const used = tile(11, 5, 'Credit used', CT('M'), PCT, `"All cards. Try to stay under "&TEXT(${WARN},"0%")`);
       sh.addConditionalFormatting({ ref: used, rules: [{ type: 'expression', formulae: [`AND(ISNUMBER(${used}),${used}>${WARN})`], style: { font: { color: { argb: RED }, bold: true } } }] });
       tile(1, 9, 'Invested this month', mon(inv), MF0, `"Whole period "&${money0(whole(R.inv), MS)}`);
       tile(3, 9, 'Cash left after investing', `${inc(MSEL)}-${sp(MSEL)}-${inv(MSEL)}`, MF0, `"Whole period "&${money0(whole(R.left), MS)}`);
@@ -387,7 +413,8 @@
         'Spending, Income and Investments hold every entry, each in its own currency. The last column converts each amount to your main currency.',
         'Exchange rates and the main currency are on the Categories tab, next to the lists. They are the rates you set in the app, which never fetches them from the internet.',
         'Monthly limits are on the Categories tab, in your main currency. A blank limit means no limit.',
-        'Card purchases are logged on Spending with payment method Credit card. Bill payments are on the Credit card tab, so nothing counts twice.',
+        'Card purchases are logged on Spending with payment method Credit card and the card in the Account column. Bill payments are on the Credit card tab, so nothing counts twice.',
+        'Each card has its own limit, currency and start date. What it owes is what it owed on the start date, plus purchases after that date, minus payments after it. A negative figure means the card is in credit.',
         'SIPs, FDs and other investments are savings, not spending. An investment counts once its date has passed.',
         'The Accounts tab adds up each bank account in its own currency. Moves between your own accounts are listed at the bottom of that tab.',
         'Spending under a category that is not in the list shows in the row Not in the category list, so totals always add up.',

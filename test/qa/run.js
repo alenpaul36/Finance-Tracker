@@ -95,13 +95,13 @@ function netHosts(n) {
   for (const m of s.matchAll(/"(?:url|host)":"(?:https?|wss?):\/\/([a-z0-9.\-]+)/gi)) hosts.add(m[1]);
   return [...hosts];
 }
-const SECRET_BITS = ['4321', '9876', '7788', '5566', '2468', '1122', 'okaxis', '123456789012', '998877665544', 'bakery.example'];
+const SECRET_BITS = ['4321', '9876', '7788', '5566', '2468', '1122', 'okaxis', '123456789012', '998877665544', 'bakery.example', '9012', '612300000001', 'ravi.sample'];
 
 function writeFixtures() {
   const w = (n, b) => fs.writeFileSync(path.join(FILES, n), b);
   return (async () => {
     w('axis-bank.pdf', F.bankPdf()); w('icici-card.pdf', F.cardPdf()); w('coop-bank.csv', F.bankCsv());
-    w('enbd-bank.xlsx', await F.bankXlsx()); w('kotak-debit.csv', F.debitCsv()); w('card.csv', F.cardCsv());
+    w('enbd-bank.xlsx', await F.bankXlsx()); w('kotak-debit.csv', F.debitCsv()); w('card.csv', F.cardCsv()); w('sbi-bank.pdf', F.sbiPdf());
     w('federal-bank.csv', Buffer.from(['Federal Bank', 'Savings account statement', 'Account number,XXXXXX9090', '', 'Date,Description,Debit,Credit,Balance', `${F.dmy(F.ago(5))},SAMPLE CAFE,250.00,,5750.00`, `${F.dmy(F.ago(3))},SAMPLE REFUND,,100.00,5850.00`].join('\n')));
     w('empty.csv', Buffer.alloc(0));
     w('notes.docx', Buffer.from('PK\x03\x04 not a statement'));
@@ -214,6 +214,7 @@ async function phaseA() {
     await page.shot(`${SHOTS}/A-03-review-card-pdf.png`);
     await addReviewed(); await go('accounts'); const c = await text('#card2');
     ok(/ICICI credit card/i.test(c), 'card name not set: ' + c.slice(0, 200)); ok(/1,50,000/.test(c), 'limit not set');
+    ok(/9,000/.test(c), 'owed not taken from the total due: ' + c.replace(/\s+/g, ' ').slice(0, 300)); ok(!/-\d/.test(c.replace(/\d{1,2} [A-Z][a-z]{2} \d{4}/g, '')), 'a minus figure on the card');
     return r.h;
   });
   await T('Statements', 'Bank CSV from an unknown bank (current account) creates its account', async () => {
@@ -232,10 +233,18 @@ async function phaseA() {
     await addReviewed(); await go('accounts'); const n = await js("document.querySelectorAll('#accttbl tbody tr').length");
     return n + ' account rows';
   });
-  await T('Statements', 'Card CSV goes to the existing card, not a new account', async () => {
+  await T('Statements', 'Card CSV with other last 4 digits is offered as a second card', async () => {
     const r = await importFile('card.csv'); ok(r.review, 'no review: ' + r.status); ok(r.kind === 'card', 'kind ' + r.kind);
-    ok(!(await js("!!document.querySelector('#rv-cname')")), 'asked for a new card name although a card exists');
-    await addReviewed();
+    const to = await js("(document.querySelector('#rv-card')||{}).value||''"); ok(to === '__new', 'matched to ' + to);
+    const cn = await js("(document.querySelector('#rv-cname')||{}).value||''"); ok(cn === 'Card', 'name ' + cn);
+    await addReviewed(); await go('accounts'); const n = await js("document.querySelectorAll('#card2 .cardrow').length"); ok(n === 2, n + ' cards shown');
+    const tile = await text('#card'); ok(/2 cards/.test(tile), 'dashboard tile: ' + tile.slice(0, 120));
+    await page.shot(`${SHOTS}/A-03b-two-cards.png`);
+  });
+  await T('Statements', 'The same card CSV again matches that card by its last 4 digits', async () => {
+    const r = await importFile('card.csv'); ok(r.review, 'no review: ' + r.status);
+    const to = await js("(document.querySelector('#rv-card')||{}).value||''"); ok(to === 'Card', 'matched to ' + to);
+    ok(/already/i.test(r.sub + r.h), 'duplicates not flagged: ' + r.sub); await click('#rv-cancel');
   });
   await T('Statements', 'Importing the same bank PDF again matches Axis savings and marks every row as already added', async () => {
     const r = await importFile('axis-bank.pdf'); ok(r.review, 'no review: ' + r.status);
@@ -248,6 +257,15 @@ async function phaseA() {
     ok(r.to !== '__new', 'defaulted to new account');
     ok(await js("(()=>{const o=[...document.querySelectorAll('#rv-to option')].find(o=>o.value==='__new');return !o||o.disabled})()"), 'new account option still enabled');
     await click('#rv-cancel');
+  });
+  await T('Statements', 'SBI PDF: totals checked, own transfers become moves, salary is income', async () => {
+    const r = await importFile('sbi-bank.pdf'); ok(r.review, 'no review: ' + r.status);
+    ok(/all 7 entries were read/i.test(r.panel + r.sub + r.h), 'no totals check line: ' + r.panel.slice(0, 300));
+    const as = await js("[...document.querySelectorAll('#rv-tbl tbody tr')].map(t=>t.querySelector('.rd').value.slice(0,40)+'='+t.querySelector('.ra').value)");
+    const mv = as.filter(x => /=move$/.test(x)); ok(mv.length === 2, 'moves: ' + as.join(' | '));
+    ok(as.some(x => /SALARY/.test(x) && /=income$/.test(x)), 'salary not income: ' + as.join(' | '));
+    ok(as.some(x => /CAFE/.test(x) && /=spend$/.test(x)), 'cafe not spending');
+    await page.shot(`${SHOTS}/A-03c-review-sbi.png`); await click('#rv-cancel'); return mv.length + ' moves, ' + as.length + ' rows';
   });
   await T('Statements', 'Old web-page style .xls export is read', async () => {
     const r = await importFile('html-export.xls'); ok(r.review, 'not read: ' + r.status); await click('#rv-cancel'); return r.h;
@@ -270,6 +288,17 @@ async function phaseA() {
   await page.shot(`${SHOTS}/A-04-statement-error.png`);
   await T('Statements', 'Statement history lists the imports', async () => {
     await go('statements'); const h = await text('#shist'); ok(/Axis savings/.test(h), 'history: ' + h.slice(0, 200)); return h.split('\n').length + ' lines';
+  });
+  await T('Statements', 'Undo takes one statement\'s entries out, and it can be added again', async () => {
+    const i = await js("(()=>{const r=[...document.querySelectorAll('#shist .kv')].find(k=>/Co-operative/.test(k.innerText));return r?r.querySelector('[data-undo]').dataset.undo:null})()");
+    ok(i != null, 'no Undo button for the Co-operative statement');
+    await click(`#shist [data-undo="${i}"]`); await page.until("document.querySelector('#dlg').open", 10000, 'undo dialog');
+    const q = await text('#dlgb'); ok(/Take out 5 entries/i.test(q), 'dialog: ' + q.slice(0, 200));
+    await click('#dlgok'); await toastMatch(/Took out 5 entries/i); await wait(600);
+    const h = await text('#shist'); ok(!/Co-operative/.test(h), 'still in history');
+    const r = await importFile('coop-bank.csv'); ok(r.review, 'no review: ' + r.status); ok(/Co-operative/.test(r.to), 'to ' + r.to);
+    ok(!/already/i.test(r.sub), 'rows flagged as already added: ' + r.sub); await addReviewed();
+    return q.replace(/\s+/g, ' ').slice(0, 120);
   });
 
   // Manual entries
@@ -317,13 +346,26 @@ async function phaseA() {
     const t = await text('#budtbl'); ok(/5,000/.test(t), 'limit not shown');
   });
   await T('Card', 'Edit card details (statement and due days)', async () => {
-    await go('accounts'); await click('#card2 [data-act=card]'); await page.until("document.querySelector('#cs')", 5000, 'card dialog');
-    await setVal('#cs', '19'); await setVal('#cd', '8'); await dlgOk(); await dlgDone(); await toastMatch(/Card details saved/i);
+    await go('accounts'); await click('#card2 [data-card-edit]'); await page.until("document.querySelector('#cs')", 5000, 'card dialog');
+    await setVal('#cs', '19'); await setVal('#cd', '8'); await dlgOk(); await dlgDone(); await toastMatch(/Card saved/i);
+    const c = await text('#card2'); ok(/ICICI/.test(c), 'card gone');
   });
-  await T('Card', 'Log a card bill payment', async () => {
+  await T('Card', 'Log a card bill payment against the chosen card', async () => {
     await click('#card2 [data-act=bill]'); await page.until("document.querySelector('#ba')", 5000, 'bill dialog');
+    ok(await js("!!document.querySelector('#bc')"), 'no card choice with two cards');
     await setVal('#ba', '1500'); await dlgOk(); await dlgDone(); await toastMatch(/Bill payment saved/i);
     const c = await text('#card2'); ok(/1,500/.test(c), 'bill not listed');
+    const ic = await js("document.querySelector('#card2 .cardrow').innerText"); ok(/7,500/.test(ic), 'ICICI owed: ' + ic.replace(/\s+/g, ' ').slice(0, 200));
+  });
+  await T('Card', 'Add a card by hand, then remove it', async () => {
+    await click('#card2 [data-act=card-add]'); await page.until("document.querySelector('#cn')", 5000, 'card dialog');
+    await setVal('#cn', 'QA travel card'); await setVal('#cl', '50000'); await setVal('#cs', '5'); await setVal('#cd', '25');
+    await dlgOk(); await dlgDone(); await toastMatch(/QA travel card added/i);
+    ok((await js("document.querySelectorAll('#card2 .cardrow').length")) === 3, 'not 3 cards');
+    const c = await js("document.querySelector('#card2 .cardrow[data-card=\"QA travel card\"]').innerText.replace(/\\s+/g,' ')"); ok((c.match(/50,000/g) || []).length >= 2, c.slice(0, 200));
+    await click('#card2 [data-card-del="QA travel card"]'); await page.until("document.querySelector('#dlg').open", 5000, 'remove dialog');
+    await click('#dlgok'); await toastMatch(/QA travel card removed/i); await wait(500);
+    ok((await js("document.querySelectorAll('#card2 .cardrow').length")) === 2, 'card not removed');
   });
   await T('Accounts', 'Log a transfer between accounts', async () => {
     await click('#e-move'); await page.until("document.querySelector('#ma')", 5000, 'transfer dialog');

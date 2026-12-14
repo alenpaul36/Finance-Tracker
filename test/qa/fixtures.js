@@ -105,6 +105,30 @@ function debitCsv() {
   ].join('\n'));
 }
 
+// A savings statement laid out the way some Indian banks print it: the totals in a summary at the top,
+// a value date beside each date, prefix lines (WDL TFR, DEP TFR) above some entries, and transfers to
+// and from the holder's own accounts at other banks. Its own totals must add up to what is read.
+function sbiPdf() {
+  const d = n => dMy(ago(n));
+  return pdf([
+    'State Bank of India', 'Account Statement', 'Account Name : MR. RAVI SAMPLE MENON', 'Account Number : XXXXXXX9012',
+    'Account Description : SAVINGS ACCOUNT', 'Currency : INR',
+    'Brought Forward Dr Count Cr Count Total Debits Total Credits Closing Balance',
+    '10,000.00 4 3 7,350.50 62,500.25 65,149.75',
+    'Txn Date Value Date Description Ref No./Cheque No. Debit Credit Balance',
+    `${d(20)} ${d(20)} TO TRANSFER-UPI/DR/612300000001/RAVI M/HDFC/ravi.sample@okhdfcbank/Pay - 5,000.00 5,000.00`,
+    `${d(18)} ${d(18)} TO TRANSFER-UPI/DR/612300000002/SAMPLE CAFE/YESB/cafe.sample@ybl/Pay - 350.50 4,649.50`,
+    'WDL TFR',
+    `${d(16)} ${d(16)} UPI/DR/612300000003/SAMPLE GROCER/UTIB/grocer.sample@axl - 1,500.00 3,149.50`,
+    'DEP TFR',
+    `${d(14)} ${d(14)} NEFT*SAMPLE EMPLOYER LTD SALARY - - 60,000.00 63,149.50`,
+    `${d(12)} ${d(12)} BY TRANSFER-UPI/CR/612300000004/RAVI MENON/HDFC/ravi.sample@okhdfcbank/Pay - - 2,000.25 65,149.75`,
+    `${d(10)} ${d(10)} ATM WDL SAMPLE ATM - 500.00 64,649.75`,
+    `${d(8)} ${d(8)} BY TRANSFER-REFUND SAMPLE STORE - - 500.00 65,149.75`,
+    'Page 1 of 1',
+  ]);
+}
+
 // A PDF with a password, to check the password prompt. Built with no encryption library:
 // pdf.js reports it as password protected because of the /Encrypt entry.
-module.exports = { bankPdf, cardPdf, bankCsv, cardCsv, bankXlsx, debitCsv, pdf, ago, dmy };
+module.exports = { bankPdf, cardPdf, sbiPdf, bankCsv, cardCsv, bankXlsx, debitCsv, pdf, ago, dmy };

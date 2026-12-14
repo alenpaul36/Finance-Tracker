@@ -138,7 +138,7 @@ async function run(win) {
   await js(val('an0', 'Sample savings') + val('ao0', '20000') + val('ad0', isoAgo(80)) + val('ab0', '120000') + val('abd0', isoAgo(0)) + val('an1', 'Cash') + val('ao1', '2000') + val('ad1', isoAgo(80)) + val('an2', 'Travel dollars') + val('ac2', 'USD') + val('ao2', '1500') + val('ad2', isoAgo(80)) + 'true');
   await shot('05-edit-accounts');
   await okDlg('accounts');
-  await js(`document.querySelector('[data-act=card]').click();true`);
+  await js(`document.querySelector('[data-act=card-add]').click();true`);
   await until(`!!document.getElementById('cn')`, 5000, 'card dialog');
   await js(val('cn', 'Sample card') + val('cl', '90000') + val('cs', '19') + val('cd', '8') + val('cb', '5000') + 'true');
   await okDlg('card');
@@ -264,7 +264,7 @@ async function run(win) {
     const col = (tab, c, from) => { const out = []; wb.getWorksheet(tab).eachRow((r, n) => { if (n >= from) out.push(r.getCell(c).value); }); return out; };
     if (!col('Spending', 2, 2).some(v => /BAKERY EXAMPLE/.test(String(v)))) problems.push('bank statement spending missing from Spending');
     if (!col('Investments', 4, 2).includes(3000)) problems.push('SIP from the bank statement missing from Investments');
-    if (!col('Credit card', 6, 4).includes(1500)) problems.push('card bill from the bank statement missing from Credit card');
+    if (!col('Credit card', 2, 17).includes(1500)) problems.push('card bill from the bank statement missing from Credit card');
     if (!col('Income', 3, 2).includes(50000)) problems.push('salary from the bank statement missing from Income');
     if (!col('Accounts', 4, 15).includes(700)) problems.push('cash withdrawal missing from transfers on Accounts');
     const d = ws.getRow(2).getCell(1).value, a = ws.getRow(2).getCell(4).value;

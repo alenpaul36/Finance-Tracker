@@ -4,7 +4,7 @@
 // figures that were formulas in the sheet (card owed, account balances) are worked out in recalc().
 // Nothing here is ever evaluated as a formula.
 
-const { template } = require('./tracker-template');
+const { template, CARD_HEAD, BILL_HEAD } = require('./tracker-template');
 
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const TAB_NAMES = ['Spending', 'Income', 'Investments', 'Credit card', 'Accounts', 'Categories', 'How to use'];
@@ -26,6 +26,13 @@ const rupees = n => fmtMoney(n, 'INR');
 const MONEY_TEXT = /^-?(₹|\$|€|AED ?)?[\d,]+(\.\d+)?$/;
 // Where each entry tab keeps its amount and its currency.
 const ENTRY = { Spending: { amt: 3, cur: 7 }, Income: { amt: 2, cur: 5 }, Investments: { amt: 3, cur: 6 } };
+// Credit card tab: the cards table (rows 4 to 11, one card a row, total on row 12) and the bill log from row 16.
+// Card columns: name, limit, statement day, due day, owed on the start date, start date, currency, last 4 digits,
+// then the worked-out spent, paid, owed, available, used and next due.
+const CC = { head: 3, first: 4, last: 11, total: 12, billLabel: 14, billHead: 15, bill: 16 };
+const MAX_CARDS = CC.last - CC.first + 1;
+// The column that keeps which statement added a row, so a statement can be taken back out.
+const IMPORT_COL = { Spending: 8, Income: 6, Investments: 7, 'Credit card': 6, Accounts: 5 };
 const colNum = s => s.split('').reduce((a, c) => a * 26 + c.charCodeAt(0) - 64, 0) - 1;
 const err = (code, message) => Object.assign(new Error(message), { code });
 
@@ -58,7 +65,7 @@ function parseRange(range) {
 // Which cells hold a date or an amount, so numbers written there are shown the same way a sheet would.
 function kindOf(tab, r, c) {
   if (ENTRY[tab] && r >= 1 && c === ENTRY[tab].cur) return 'cur';
-  if (tab === 'Credit card' && r === 8 && c === 1) return 'cur';
+  if (tab === 'Credit card' && r >= CC.first && r <= CC.last && c === 6) return 'cur';
   if (tab === 'Accounts' && r >= 4 && r <= 8 && c === 13) return 'cur';
   if (tab === 'Categories' && r >= 1 && r <= 4 && c === 11) return 'rate';
   if (tab === 'Categories' && r === 6 && c === 11) return 'cur';
@@ -66,9 +73,8 @@ function kindOf(tab, r, c) {
   if (tab === 'Income' && r >= 1) return c === 0 ? 'date' : c === 2 ? 'money' : '';
   if (tab === 'Investments' && r >= 1) return c === 0 ? 'date' : c === 3 ? 'money' : '';
   if (tab === 'Credit card') {
-    if (c === 1 && (r === 4 || r === 7)) return 'money';
-    if (r >= 3 && c === 4) return 'date';
-    if (r >= 3 && c === 5) return 'money';
+    if (r >= CC.first && r <= CC.last) return c === 1 || c === 4 ? 'money' : c === 5 ? 'date' : '';
+    if (r >= CC.bill) return c === 0 ? 'date' : c === 1 ? 'money' : '';
   }
   if (tab === 'Accounts') {
     if (r >= 4 && r <= 8) return c === 1 || c === 10 ? 'money' : c === 2 || c === 11 ? 'date' : '';
@@ -101,11 +107,11 @@ const HOW_TO = [
   ['How to use this tracker', ''],
   ['1', 'Finance Tracker keeps this data encrypted on your computer. This Excel file is a copy that it saves for you.'],
   ['2', 'Changes you make in this copy are not read back by the app. To bring rows in, use Bring in an Excel or CSV file in the app\'s Settings.'],
-  ['3', 'Add your bank accounts, card details and monthly limits in the app, on the Accounts and card and Budgets pages.'],
+  ['3', 'Add your bank accounts, credit cards and monthly limits in the app, on the Accounts and cards and Budgets pages.'],
   ['4', 'Card purchases count as spending on the day you buy, so card bill payments are logged separately and not counted again.'],
   ['5', 'SIPs, FDs and other investments go on Investments, so they count as savings, not spending.'],
   ['6', 'Transfers between your own accounts are logged under Accounts, so they are not counted as spending.'],
-  ['7', 'Each entry, account and the card has its own currency (INR, USD, EUR or AED). Totals are shown in your main currency, using the exchange rates on the Categories tab.'],
+  ['7', 'Each entry, account and card has its own currency (INR, USD, EUR or AED). Totals are shown in your main currency, using the exchange rates on the Categories tab.'],
   ['', 'This copy is not encrypted. Anyone who can open the folder it is saved in can read it.'],
 ];
 
@@ -126,7 +132,7 @@ class Book {
         g[r.r0 + i][r.c0 + j] = typeof x === 'string' && x.startsWith('=') ? '' : x;
       }));
     }
-    tabs['Credit card'][1][0] = 'Fill in the card details once in the app. Card purchases go on Spending with payment method Credit card, and bill payments on the right.';
+    tabs['Credit card'][1][0] = 'Add each card once in the app. Card purchases go on Spending with payment method Credit card and the card as the account. Bill payments are listed below the cards.';
     tabs.Accounts[1][0] = 'Add each account once with its opening balance. Enter the balance your bank shows now to see any gap.';
     tabs['How to use'] = HOW_TO.map(r => r.slice());
     const b = new Book(tabs, opts);
@@ -188,8 +194,8 @@ class Book {
   deleteRow(tab, row, expect) {
     const g = this.grid(tab), y = Number(row) - 1;
     let c0 = 0, c1 = MAX_COLS - 1, first = 1;
-    if (tab === 'Credit card') { c0 = 4; c1 = 8; first = 3; }
-    else if (tab === 'Accounts') { c0 = 0; c1 = 4; first = 13; }
+    if (tab === 'Credit card') { c0 = 0; c1 = 6; first = CC.bill; }
+    else if (tab === 'Accounts') { c0 = 0; c1 = 5; first = 13; }
     else if (!['Spending', 'Income', 'Investments'].includes(tab)) throw err('bad_input', 'Rows on that tab can\'t be deleted');
     if (!Number.isInteger(y) || y < first || y >= g.length) throw err('not_found', 'That row is not there any more');
     const cur = []; for (let x = c0; x <= c1; x++) cur.push(this.at(g, y, x));
@@ -208,20 +214,73 @@ class Book {
 
   info() { return { properties: { title: 'Finance Tracker' }, sheets: TAB_NAMES.map(title => ({ properties: { title } })) }; }
 
-  // The figures that were formulas in the sheet version.
-  // Adds the currency columns and rates to a tracker made before they existed. Safe to run every time.
+  // Brings a tracker made by an older version up to date. Safe to run every time.
   migrate() {
     const T = this.tabs, set = (g, r, c, v) => { if (blank(this.at(g, r, c))) this.put(g, r, c, v); };
+    this.migrateCards();
     set(T.Spending, 0, 7, 'Currency'); set(T.Income, 0, 5, 'Currency'); set(T.Investments, 0, 6, 'Currency');
-    set(T['Credit card'], 8, 0, 'Card currency'); set(T.Accounts, 3, 13, 'Currency');
+    set(T.Accounts, 3, 13, 'Currency');
+    for (const [tab, c] of Object.entries(IMPORT_COL)) set(T[tab], tab === 'Accounts' ? 12 : tab === 'Credit card' ? CC.billHead : 0, c, 'Statement');
     const C = T.Categories;
     set(C, 0, 10, 'Currency'); set(C, 0, 11, 'Rupees for 1 unit');
     CODES.forEach((code, i) => { set(C, i + 1, 10, code); set(C, i + 1, 11, String(CURRENCIES[code].rate)); });
     set(C, 6, 10, 'Main currency'); set(C, 6, 11, 'INR');
-    for (const [tab, rmax] of [['Spending', 0], ['Income', 0], ['Investments', 0], ['Credit card', 7], ['Accounts', 12], ['Categories', 0]]) {
+    for (const [tab, rmax] of [['Spending', 0], ['Income', 0], ['Investments', 0], ['Accounts', 12], ['Categories', 0]]) {
       const g = T[tab];
       for (let r = 0; r <= rmax; r++) (g[r] || []).forEach((v, c) => { if (typeof v === 'string' && v.includes(' (₹)')) g[r][c] = v.replace(' (₹)', ''); });
     }
+  }
+
+  // Versions before 1.5.1 kept one card as label and value pairs, with its bills on the right.
+  // This moves that card into the cards table and its bills under it, and links its purchases to it.
+  migrateCards() {
+    const T = this.tabs, cc = T['Credit card'];
+    if (!/^credit limit/i.test(String(this.at(cc, 4, 0)))) {
+      if (this.at(cc, CC.head, 0) !== CARD_HEAD[0]) {
+        // A tab with no card layout at all: lay out the headings.
+        CARD_HEAD.forEach((h, c) => this.put(cc, CC.head, c, h));
+        this.put(cc, CC.billLabel, 0, 'Bill payments');
+        BILL_HEAD.forEach((h, c) => this.put(cc, CC.billHead, c, h));
+      }
+      return;
+    }
+    const v = r => String(this.at(cc, r, 1)).trim();
+    const bills = [];
+    for (let r = 3; r < cc.length; r++) {
+      const row = [4, 5, 6, 7, 8].map(c => String(this.at(cc, r, c)));
+      if (row.some(x => x.trim())) bills.push(row);
+    }
+    const cardSpend = T.Spending.slice(1).some(x => x && x[4] === 'Credit card');
+    const used = [v(3), v(4), v(5), v(6), v(7)].some(Boolean) || bills.length || cardSpend;
+    const accts = new Set(); for (let r = 4; r <= 8; r++) if (!blank(this.at(T.Accounts, r, 0))) accts.add(this.at(T.Accounts, r, 0));
+    let name = v(3) || 'Credit card';
+    if (accts.has(name)) name += ' card';
+    const cur = blank(v(8)) ? '' : curOf(v(8));
+    const g = [];
+    const t = template({ title: 'Finance Tracker', timeZone: 'Asia/Kolkata' });
+    for (const x of t.values) {
+      const rg = parseRange(x.range);
+      if (rg.tab !== 'Credit card') continue;
+      x.values.forEach((row, i) => row.forEach((val, j) => { while (g.length <= rg.r0 + i) g.push([]); g[rg.r0 + i][rg.c0 + j] = typeof val === 'string' && val.startsWith('=') ? '' : val; }));
+    }
+    g[1][0] = 'Add each card once in the app. Card purchases go on Spending with payment method Credit card and the card as the account. Bill payments are listed below the cards.';
+    if (used) {
+      [name, v(4), v(5), v(6), v(7), '', cur, ''].forEach((val, c) => { g[CC.first][c] = val; });
+      bills.forEach((b, i) => { g[CC.bill + i] = [b[0], b[1], b[2], b[3], b[4], name, '']; });
+      T.Spending.forEach((x, r) => { if (r >= 1 && x && x[4] === 'Credit card' && (blank(x[6]) || x[6] === 'Credit card')) x[6] = name; });
+    }
+    T['Credit card'] = g.map(row => Array.from(row || [], x => (x == null ? '' : String(x))));
+  }
+
+  // The cards on the Credit card tab, in order: name, row, currency and the figures entered for each.
+  cards() {
+    const cc = this.tabs['Credit card'], out = [], { main } = this.rates();
+    for (let r = CC.first; r <= CC.last; r++) {
+      const name = String(this.at(cc, r, 0)).trim();
+      if (!name) continue;
+      out.push({ name, row: r, cur: blank(this.at(cc, r, 6)) ? main : curOf(this.at(cc, r, 6)) });
+    }
+    return out;
   }
 
   // Rupees for one unit of each currency, from the Categories tab, and the main currency.
@@ -247,26 +306,44 @@ class Book {
       if (r < 1 || !row || blank(row[e.amt]) || !MONEY_TEXT.test(String(row[e.amt]).trim())) return;
       row[e.amt] = fmtMoney(num(row[e.amt]), row[e.cur]);
     });
-    const ccCur = curOf(this.at(cc, 8, 1));
     const restyle = (g, r, c, cur) => { const v = this.at(g, r, c); if (!blank(v) && MONEY_TEXT.test(String(v).trim())) set(g, r, c, fmtMoney(num(v), cur)); };
-    restyle(cc, 4, 1, ccCur); restyle(cc, 7, 1, ccCur);
-    cc.forEach((row, r) => { if (r >= 3) restyle(cc, r, 5, ccCur); });
     T.Categories.forEach((row, r) => { if (r >= 1) restyle(T.Categories, r, 1, main); });
     const entryCur = (tab, x) => x[ENTRY[tab].cur];
-    // Credit card, in the card's currency
-    const spent = rows(T.Spending, 1).filter(r => r[4] === 'Credit card').reduce((a, r) => a + conv(num(r[3]), r[7], ccCur), 0);
-    const paid = rows(cc, 3).reduce((a, r) => a + num(r[5]), 0);
-    const money = n => fmtMoney(n, ccCur);
-    const owed = num(this.at(cc, 7, 1)) + spent - paid, limitTxt = this.at(cc, 4, 1), limit = num(limitTxt);
-    set(cc, 10, 1, money(spent)); set(cc, 11, 1, money(paid)); set(cc, 12, 1, money(owed));
-    set(cc, 13, 1, blank(limitTxt) ? '' : money(limit - owed));
-    set(cc, 14, 1, limit ? (owed / limit * 100).toFixed(1) + '%' : '');
-    const dueDay = Math.round(num(this.at(cc, 6, 1)));
-    if (blank(this.at(cc, 6, 1)) || dueDay < 1) set(cc, 15, 1, '');
-    else {
-      const due = today.getDate() <= dueDay ? new Date(today.getFullYear(), today.getMonth(), dueDay) : new Date(today.getFullYear(), today.getMonth() + 1, dueDay);
-      set(cc, 15, 1, fdate(due));
+    // Credit cards, each in its own currency. A purchase or bill counts toward the card it names;
+    // one that names no card we know counts toward the first card.
+    const cards = this.cards(), byName = Object.fromEntries(cards.map(c => [c.name, c]));
+    const cardOf = n => byName[String(n == null ? '' : n).trim()] || cards[0] || null;
+    const bills = cc.slice(CC.bill).filter(x => x && (!blank(x[0]) || !blank(x[1])));
+    bills.forEach(x => { const k = cardOf(x[5]); if (k && !blank(x[1]) && MONEY_TEXT.test(String(x[1]).trim())) x[1] = fmtMoney(num(x[1]), k.cur); });
+    const nextDue = dueTxt => {
+      const dueDay = Math.round(num(dueTxt));
+      if (blank(dueTxt) || dueDay < 1 || dueDay > 31) return null;
+      return today.getDate() <= dueDay ? new Date(today.getFullYear(), today.getMonth(), dueDay) : new Date(today.getFullYear(), today.getMonth() + 1, dueDay);
+    };
+    const ct = { limit: 0, spent: 0, paid: 0, owed: 0, avail: 0, usedOwed: 0, due: null };
+    for (let r = CC.first; r <= CC.last; r++) {
+      const k = cards.find(c => c.row === r);
+      if (!k) { for (let c = 8; c <= 13; c++) set(cc, r, c, ''); continue; }
+      const money = n => fmtMoney(n, k.cur), toMain = n => conv(n, k.cur, main);
+      restyle(cc, r, 1, k.cur); restyle(cc, r, 4, k.cur);
+      const startD = pdate(this.at(cc, r, 5));
+      const after = d => !startD || (d && +d > +startD);
+      const spent = rows(T.Spending, 1).filter(x => x[4] === 'Credit card' && cardOf(x[6]) === k && after(pdate(x[0]))).reduce((a, x) => a + conv(num(x[3]), entryCur('Spending', x), k.cur), 0);
+      const paid = bills.filter(x => cardOf(x[5]) === k && after(pdate(x[0]))).reduce((a, x) => a + num(x[1]), 0);
+      const owed = num(this.at(cc, r, 4)) + spent - paid, limitTxt = this.at(cc, r, 1), limit = num(limitTxt);
+      const owes = Math.max(owed, 0);
+      set(cc, r, 8, money(spent)); set(cc, r, 9, money(paid)); set(cc, r, 10, money(owed));
+      set(cc, r, 11, limit > 0 ? money(limit - owes) : '');
+      set(cc, r, 12, limit > 0 ? (owes / limit * 100).toFixed(1) + '%' : '');
+      const due = nextDue(this.at(cc, r, 3));
+      set(cc, r, 13, due ? fdate(due) : '');
+      ct.spent += toMain(spent); ct.paid += toMain(paid); ct.owed += toMain(owes);
+      if (limit > 0) { ct.limit += toMain(limit); ct.avail += toMain(limit - owes); ct.usedOwed += toMain(owes); }
+      if (due && owes > 0 && (!ct.due || +due < +ct.due)) ct.due = due;
     }
+    const tm0 = n => fmtMoney(n, main);
+    const totCard = cards.length ? ['All cards (' + main + ')', ct.limit ? tm0(ct.limit) : '', '', '', '', '', main, '', tm0(ct.spent), tm0(ct.paid), tm0(ct.owed), ct.limit ? tm0(ct.avail) : '', ct.limit ? (ct.usedOwed / ct.limit * 100).toFixed(1) + '%' : '', ct.due ? fdate(ct.due) : ''] : [];
+    for (let c = 0; c < CARD_HEAD.length; c++) set(cc, CC.total, c, totCard[c] || '');
     // Accounts
     // Accounts, each in its own currency. A transfer's amount is in the currency of the account it leaves;
     // a card bill is in the card's currency.
@@ -285,7 +362,7 @@ class Book {
       const d = sum(rows(T.Income, 1), 4, 0, 2, x => entryCur('Income', x));
       const e = sum(rows(T.Spending, 1), 6, 0, 3, x => entryCur('Spending', x));
       const f = sum(rows(T.Investments, 1), 5, 0, 3, x => entryCur('Investments', x), x => +pdate(x[0]) <= +today);
-      const gg = sum(rows(cc, 3), 8, 4, 5, () => ccCur);
+      const gg = bills.filter(x => x[4] === name && ok(pdate(x[0]))).reduce((a, x) => { const k = cardOf(x[5]); return a + conv(num(x[1]), k ? k.cur : main, cur); }, 0);
       const h = sum(moves, 2, 0, 3, x => acctCur[x[1]] || cur), i = sum(moves, 1, 0, 3, () => cur);
       set(A, r, 3, fm(d)); set(A, r, 4, fm(e)); set(A, r, 5, fm(f)); set(A, r, 6, fm(gg)); set(A, r, 7, fm(h)); set(A, r, 8, fm(i));
       const bTxt = this.at(A, r, 1);
@@ -305,7 +382,82 @@ class Book {
     const noAcct = (g, from, dateCol, acctCol) => rows(g, from).filter(x => !blank(x[dateCol]) && blank(x[acctCol])).length;
     set(A, 13, 7, String(noAcct(T.Spending, 1, 0, 6)));
     set(A, 14, 7, String(noAcct(T.Income, 1, 0, 4)));
-    set(A, 15, 7, String(noAcct(cc, 3, 4, 8)));
+    set(A, 15, 7, String(bills.filter(x => !blank(x[0]) && blank(x[4])).length));
+  }
+
+  // ---------- cards ----------
+  // Renames a card and the purchases and bill payments that name it.
+  renameCard(from, to) {
+    const cc = this.tabs['Credit card'], k = this.cards().find(c => c.name === String(from || '').trim());
+    const nm = show('Credit card', CC.first, 0, String(to || '').trim()).slice(0, 40);
+    if (!k) throw err('not_found', 'That card is not there any more');
+    if (!nm) throw err('bad_input', 'Give the card a name');
+    if (this.cards().some(c => c.name === nm && c !== k)) throw err('bad_input', `You already have a card called ${nm}`);
+    if (this.accountNames().includes(nm)) throw err('bad_input', `${nm} is the name of one of your accounts`);
+    this.put(cc, k.row, 0, nm);
+    this.tabs.Spending.forEach((x, r) => { if (r >= 1 && x && x[4] === 'Credit card' && x[6] === k.name) x[6] = nm; });
+    cc.forEach((x, r) => { if (r >= CC.bill && x && x[5] === k.name) x[5] = nm; });
+    this.recalc();
+    return { renamed: 1 };
+  }
+
+  // Takes a card off the cards table. Its purchases and bill payments stay logged.
+  removeCard(name) {
+    const cc = this.tabs['Credit card'], k = this.cards().find(c => c.name === String(name || '').trim());
+    if (!k) throw err('not_found', 'That card is not there any more');
+    for (let r = k.row; r < CC.last; r++) for (let c = 0; c < CARD_HEAD.length; c++) this.put(cc, r, c, this.at(cc, r + 1, c));
+    for (let c = 0; c < CARD_HEAD.length; c++) this.put(cc, CC.last, c, '');
+    this.recalc();
+    return { removed: 1 };
+  }
+
+  accountNames() { const A = this.tabs.Accounts, out = []; for (let r = 4; r <= 8; r++) if (!blank(this.at(A, r, 0))) out.push(String(this.at(A, r, 0))); return out; }
+
+  // ---------- taking a statement back out ----------
+  // The rows a statement added. A statement added by this version is found by its id in the Statement
+  // column. One added before that is found by the note it left ("From <account> statement") within its
+  // dates, and, for a bank statement, the income on that account within those dates.
+  importRows(spec) {
+    spec = spec || {};
+    const T = this.tabs, out = [];
+    const id = String(spec.id || '').trim();
+    const acct = String(spec.acct || '').trim();
+    const from = Number(spec.from), to = Number(spec.to);
+    if (!id && !(acct && isFinite(from) && isFinite(to))) throw err('bad_input', 'Which statement?');
+    const note = `From ${acct} statement`;
+    const inRange = v => { const d = pdate(v); if (!d) return false; const t = +d; return t >= from - 864e5 && t <= to + 864e5; };
+    const legacy = (x, noteCol) => !id && x[noteCol] === note && inRange(x[0]);
+    const add = (tab, r, x) => out.push({ tab, row: r + 1, values: x.slice() });
+    const isCard = !!spec.card;
+    T.Spending.forEach((x, r) => { if (r >= 1 && x && ((id && x[8] === id) || legacy(x, 5))) add('Spending', r, x); });
+    T.Investments.forEach((x, r) => { if (r >= 1 && x && ((id && x[7] === id) || legacy(x, 4))) add('Investments', r, x); });
+    T.Income.forEach((x, r) => { if (r >= 1 && x && ((id && x[6] === id) || (!id && !isCard && x[4] === acct && inRange(x[0])))) add('Income', r, x); });
+    T['Credit card'].forEach((x, r) => { if (r >= CC.bill && x && ((id && x[6] === id) || legacy(x, 3))) add('Credit card', r, x); });
+    T.Accounts.forEach((x, r) => { if (r >= 13 && x && ((id && x[5] === id) || legacy(x, 4))) add('Accounts', r, x); });
+    return out;
+  }
+
+  previewImport(spec) {
+    const rows = this.importRows(spec), count = {};
+    rows.forEach(x => { count[x.tab] = (count[x.tab] || 0) + 1; });
+    return { total: rows.length, count };
+  }
+
+  undoImport(spec) {
+    const rows = this.importRows(spec), T = this.tabs;
+    const by = {};
+    rows.forEach(x => { (by[x.tab] = by[x.tab] || []).push(x.row - 1); });
+    for (const [tab, list] of Object.entries(by)) {
+      const g = T[tab], drop = new Set(list);
+      if (['Spending', 'Income', 'Investments'].includes(tab)) T[tab] = g.filter((_, r) => !drop.has(r));
+      else {
+        const [c0, c1, first] = tab === 'Credit card' ? [0, 6, CC.bill] : [0, 5, 13];
+        const keep = g.slice(first).map(x => (x || []).slice(c0, c1 + 1)).filter((_, i) => !drop.has(first + i));
+        for (let r = first; r < g.length; r++) for (let c = c0; c <= c1; c++) if (g[r]) g[r][c] = (keep[r - first] && keep[r - first][c - c0] != null) ? keep[r - first][c - c0] : '';
+      }
+    }
+    this.recalc();
+    return { removed: rows.length };
   }
 
   // Plain values for the Excel copy: dates as dates and amounts as numbers.
@@ -315,7 +467,7 @@ class Book {
       out[n] = this.grid(n).map((row, r) => (row || []).map((v, c) => {
         const k = kindOf(n, r, c);
         if (k === 'date') { const d = pdate(v); if (d) return { d: [d.getFullYear(), d.getMonth() + 1, d.getDate()] }; }
-        if (k === 'money' || (n === 'Accounts' && r >= 4 && r <= 9 && c >= 3 && c <= 12 && c !== 11) || (n === 'Credit card' && c === 1 && r >= 10 && r <= 13)) {
+        if (k === 'money' || (n === 'Accounts' && r >= 4 && r <= 9 && c >= 3 && c <= 12 && c !== 11) || (n === 'Credit card' && r >= CC.first && r <= CC.total && [1, 4, 8, 9, 10, 11].includes(c))) {
           const t = String(v).trim(), m = t.match(MONEY_TEXT);
           if (m) return { n: num(v), c: m[1] === '$' ? 'USD' : m[1] === '€' ? 'EUR' : m[1] && m[1].startsWith('AED') ? 'AED' : 'INR' };
         }

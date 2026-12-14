@@ -17,6 +17,13 @@ The details behind the [README](../README.md): how data is stored, security, bui
 
 **Windows Hello:** the app does not use Windows Hello (face, fingerprint or PIN prompts), because Electron has no built-in support for it. It relies on your Windows sign-in through DPAPI instead, so it opens without a prompt while you are signed in. Lock your screen when you step away.
 
+## Credit cards and statements
+
+- **Several cards:** up to 8, each with its own limit, statement and due days, currency and balance date. What a card owes is the amount owed on its balance date, plus purchases after that date, minus bill payments after it. Older purchases and payments stay in your logs but don't change the balance, so paying a bill for spending from before you started logging can't push a card below zero. A card that is still paid ahead shows as "paid ahead", with a note to set its balance date.
+- **Card statements:** matched to a card by its last 4 digits and bank, or offered as a new card. The statement's total due on its statement date becomes the card's balance, when it is newer than the one the card has. The last 4 digits are kept only inside the encrypted file and never written to the Excel copy.
+- **Bank statements:** every amount is read with its paise, and the debit and credit totals are checked against the statement's own summary where it has one. Transfers between accounts in your own name become moves (to one of your accounts, or "Not in tracker"), so they aren't counted as income and spending.
+- **Undo:** each statement in the history has an Undo that takes out only its own entries. Statements added before 1.5.1 are matched by their account and dates instead.
+
 ## Security
 
 The app is built to keep your data on your own computer and to give an attacker as little as possible to work with.
@@ -88,7 +95,7 @@ npm run dist          # build dist/win-unpacked, dist/Finance-Tracker-Setup-<ver
 
 `npm run smoke` runs the whole app with sample data in a temporary folder (setup, recovery key, entries, currencies, bank and card statements, Excel imports, the Excel copy, restore) and saves screenshots to `smoke-out/`. On Linux it needs a display, for example `xvfb-run -a npm run smoke`. Windows data protection isn't available on Linux, so the smoke test stands in a test version of it.
 
-`node test/qa/run.js A <folder>` then `B <folder>` run the full QA check on the packaged app (`dist/linux-unpacked`, built with `npx electron-builder --linux dir`): first start, recovery key, folder, statements, entries, limits, card, transfers, currencies, themes, the Excel copy, restart, a new computer, backup restore, Excel import and the delete options. It needs a desktop session with a keyring and `xdotool`, for example `dbus-run-session -- xvfb-run -a`, and writes `results-A.json`, `results-B.json` and screenshots. All statements it uses are made up.
+`node test/qa/run.js A <folder>` then `B <folder>` run the full QA check on the packaged app (`dist/linux-unpacked`, built with `npx electron-builder --linux dir`): first start, recovery key, folder, statements (including two cards, own-account transfers and Undo), entries, limits, cards, transfers, currencies, themes, the Excel copy, restart, a new computer, backup restore, Excel import and the delete options. It needs a desktop session with a keyring and `xdotool`, for example `dbus-run-session -- xvfb-run -a`, and writes `results-A.json`, `results-B.json` and screenshots. All statements it uses are made up.
 
 `node test/qa/run.js U <folder>` checks updates and exchange rates against a made-up feed on 127.0.0.1. For updates: the prompt on start, Later, Install now with download and checksum, refusals of a bad checksum, a wrong-form file, a redirect elsewhere and older versions, the start-check switch, and that nothing else is contacted. For rates: nothing is fetched unless asked, Refresh rates with date and source, a service that's down or sends odd data, a rate typed by hand, and the daily refresh. Installing itself can only be tested on Windows.
 

@@ -322,9 +322,13 @@ class Store {
     if (op === 'get_values') return { values: b.get(input.range) };
     if (op === 'get_spreadsheet') return b.info();
     if (op === 'export') return b.exportRows();
+    if (op === 'preview_import') return b.previewImport(input);
     if (op === 'update_values') out = b.update(input.range, input.values);
     else if (op === 'append_values') out = b.append(input.range, input.values);
     else if (op === 'delete_row') out = b.deleteRow(String(input.tab || ''), input.row, input.values);
+    else if (op === 'undo_import') out = b.undoImport(input);
+    else if (op === 'rename_card') out = b.renameCard(input.from, input.to);
+    else if (op === 'remove_card') out = b.removeCard(input.name);
     else throw err('not_allowed', 'Unknown action');
     this.save();
     return out;
